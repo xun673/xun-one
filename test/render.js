@@ -88,6 +88,23 @@ step('地图界面与顶栏', function () {
   assert(appEl.innerHTML.indexOf('map-node available') >= 0, '没有可进入节点');
 });
 
+step('地图节点使用百分比坐标且横向不越界', function () {
+  for (var act = 1; act <= 3; act++) {
+    var map = STS.buildMap(act, STS.util.makeRng(act * 31));
+    Object.keys(map.nodes).forEach(function (id) {
+      var n = map.nodes[id];
+      assert(typeof n.xPct === 'number', '节点缺少百分比坐标：' + id);
+      assert(n.xPct >= 5 && n.xPct <= 95, '节点横向越界：' + n.xPct + '%');
+    });
+  }
+  STS.startRun('render-map-pct');
+  var html = appEl.innerHTML;
+  var pctNodes = html.match(/left:[\d.]+%;top:\d+px/g) || [];
+  assert(pctNodes.length > 10, '百分比定位的节点数量异常：' + pctNodes.length);
+  assert(!/left:\d+px;top:\d+px/.test(html), '地图仍存在像素定位的节点');
+  console.log('       地图节点 ' + pctNodes.length + ' 个，全部使用百分比定位');
+});
+
 step('战斗界面（敌人/手牌/能量/意图）', function () {
   var g = STS.getGame();
   g.startCombat(['jawWorm', 'acidSlime'], 'monster');
@@ -178,6 +195,23 @@ step('牌组查看与锻造选牌弹窗', function () {
   valid('锻造选牌界面');
   assert(appEl.innerHTML.indexOf('data-act="pick"') >= 0, '锻造弹窗没有可选卡牌');
   g.closePending();
+});
+
+step('手牌满载（10 张）仍完整落在可见区域内', function () {
+  var g = STS.getGame();
+  g.startCombat(['jawWorm'], 'monster');
+  while (g.combat.hand.length < 10) g.combat.hand.push(new STS.Card('strike'));
+  STS.UI.render();
+  var html = appEl.innerHTML;
+  var cards = html.split('data-act="card"').length - 1;
+  assert(cards === 10, '渲染的手牌数量不是 10：' + cards);
+  var re = /margin-left:(-?\d+)px/g, m, negative = 0, applied = 0;
+  while ((m = re.exec(html)) !== null) { negative += parseInt(m[1], 10); applied++; }
+  assert(applied === cards - 1, '重叠样式未覆盖全部后续卡牌');
+  var total = cards * 138 + (cards - 1) * 8 + negative;
+  assert(total <= 940, '手牌总宽 ' + total + ' 超出可用区 938');
+  assert(total > 300, '手牌过度重叠：' + total);
+  console.log('       10 张手牌总宽 ' + total + 'px（可用 938px）');
 });
 
 step('首领战 → 通关界面', function () {

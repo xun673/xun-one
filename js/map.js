@@ -66,6 +66,8 @@
         var n = list[i];
         var t = list.length === 1 ? 0.5 : i / (list.length - 1);
         n.x = 80 + Math.round(span * t);
+        // 百分比坐标：保证容器变窄时节点仍在可见范围内
+        n.xPct = Math.round(n.x / MAP_WIDTH * 10000) / 100;
         n.y = 60 + r * ROW_HEIGHT;
         n.icon = NODE_ICONS[n.type];
         n.name = NODE_NAMES[n.type];

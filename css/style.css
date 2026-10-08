@@ -99,28 +99,57 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
   border-radius: 8px; padding: 10px 12px; width: 220px; text-align: center;
 }
 
-/* ---------- 战斗 ---------- */
+/* ---------- 战斗：玩家在左（伊蕾娜立绘）・敌人在右・能量在左下角 ---------- */
 #combat { position: absolute; inset: 56px 0 0 0; display: flex; flex-direction: column; }
-.enemies-row {
-  flex: 0 0 260px; display: flex; align-items: flex-end; justify-content: center;
-  gap: 40px; padding: 10px 20px 0;
+.combat-main { flex: 1; display: flex; min-height: 0; }
+.field-middle {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--dim); font-size: 13px; letter-spacing: 3px; text-align: center; padding: 0 20px;
 }
-.enemy { display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: default; transition: transform .15s; }
+
+.player-panel {
+  flex: 0 0 320px; display: flex; flex-direction: column; align-items: center;
+  gap: 12px; padding: 14px 12px; border-right: 1px solid var(--line);
+  background: rgba(0, 0, 0, .22);
+}
+.hero-portrait { display: flex; flex-direction: column; align-items: center; animation: floaty 4s ease-in-out infinite; }
+.hero-portrait svg { width: 196px; height: 232px; filter: drop-shadow(0 10px 20px rgba(0, 0, 0, .65)); }
+.hero-name { font-size: 14px; color: var(--gold); letter-spacing: 4px; }
+.hero-hp { width: 196px; }
+.hero-status { max-width: 280px; }
+.hero-block {
+  display: flex; align-items: center; gap: 6px; padding: 5px 16px; border-radius: 16px;
+  background: #16202b; border: 1px solid var(--blue); color: #bfe0ff; font-size: 13px;
+}
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+.enemies-col {
+  flex: 0 0 360px; display: flex; flex-direction: column; align-items: stretch;
+  justify-content: center; gap: 12px; padding: 14px; border-left: 1px solid var(--line);
+  overflow-x: hidden;
+}
+.enemy {
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid transparent; cursor: default;
+  transition: transform .15s, border-color .15s, background .15s;
+}
 .enemy.targetable { cursor: crosshair; }
-.enemy.targetable:hover { transform: translateY(-6px); }
+.enemy.targetable:hover { transform: translateX(-8px); border-color: var(--line); background: rgba(255, 255, 255, .04); }
+.enemy.target-hover { border-color: var(--gold); background: rgba(217, 180, 92, .12); }
 .enemy.target-hover .sprite { box-shadow: 0 0 0 3px var(--gold), 0 0 26px rgba(217, 180, 92, .5); }
+.enemy-info { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sprite {
-  width: 120px; height: 120px; border-radius: 50%;
+  width: 88px; height: 88px; flex: 0 0 auto; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-size: 58px; background: radial-gradient(circle at 50% 35%, #3a2f4a, #1b1526);
+  font-size: 44px; background: radial-gradient(circle at 50% 35%, #3a2f4a, #1b1526);
   border: 2px solid var(--line); transition: box-shadow .15s;
 }
 .intent {
-  min-height: 30px; padding: 3px 10px; border-radius: 14px;
+  align-self: flex-start; min-height: 26px; padding: 3px 10px; border-radius: 14px;
   background: #241d2e; border: 1px solid var(--line); font-size: 14px;
   display: flex; align-items: center; gap: 5px;
 }
-.status-row { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; max-width: 160px; }
+.status-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .status-chip {
   font-size: 11px; padding: 1px 6px; border-radius: 8px;
   background: #2e2540; border: 1px solid #4b3f63;
@@ -128,33 +157,36 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
 .status-chip.buff { border-color: #5f8; color: #9fe8b0; }
 .status-chip.debuff { border-color: #e88; color: #f5b0b0; }
 
-.player-area {
-  flex: 0 0 118px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 30px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  background: rgba(0, 0, 0, .25);
+.energy-orb {
+  position: absolute; left: 24px; bottom: 20px; z-index: 26;
+  width: 96px; height: 96px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 32%, #6d5522, #241b0a);
+  border: 3px solid var(--gold); box-shadow: 0 0 24px rgba(217, 180, 92, .4);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.player-block {
-  width: 64px; height: 64px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #2d4a63, #14212c);
-  border: 2px solid var(--blue);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 22px; color: #bfe0ff; position: relative;
-}
-.player-block .lbl { position: absolute; bottom: -18px; font-size: 11px; color: var(--dim); }
-.player-statuses { display: flex; gap: 6px; flex-wrap: wrap; max-width: 640px; }
+.energy-orb b { font-size: 26px; color: #ffe9a8; }
+.energy-orb span { font-size: 11px; color: var(--dim); letter-spacing: 3px; }
+.energy-orb.empty { opacity: .45; }
 
-.hand-area { flex: 1; position: relative; }
+.hand-area { flex: 0 0 252px; position: relative; border-top: 1px solid var(--line); background: rgba(0, 0, 0, .2); }
 .hand {
-  position: absolute; bottom: 12px; left: 0; right: 0;
-  display: flex; align-items: flex-end; justify-content: center; gap: 8px;
-  padding: 0 10px; min-height: 230px;
+  position: absolute; bottom: 14px; left: 150px; right: 172px;
+  display: flex; align-items: flex-end; justify-content: center; gap: 8px; min-height: 226px;
 }
+/* 手牌过多时重叠显示，保证始终完整落在可见区域内 */
+.hand .card { flex: 0 0 auto; }
+.hand .card:hover, .hand .card.selected { z-index: 40; }
 .pile-info {
   position: absolute; bottom: 14px; font-size: 12px; color: var(--dim);
   display: flex; gap: 14px; align-items: center;
 }
-.pile-info.left { left: 18px; }
-.pile-info.right { right: 150px; }
+.pile-info.left { left: 140px; }
+.pile-info.right { left: 140px; bottom: 36px; }
+.end-turn-btn {
+  position: absolute; right: 24px; bottom: 26px; z-index: 26;
+  width: 128px; height: 128px; border-radius: 50%; font-size: 16px; font-weight: 700;
+  background: radial-gradient(circle at 50% 32%, #7c2d2d, #3a1414); border: 2px solid #c26b62;
+}
 
 /* ---------- 卡牌 ---------- */
 .card {
@@ -207,11 +239,11 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
 /* ---------- 地图 ---------- */
 #mapview { position: absolute; inset: 56px 0 0 0; display: flex; }
 .map-scroll {
-  flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; padding: 20px 0 60px;
+  flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; position: relative; padding: 20px 0 60px;
 }
-.map-canvas { position: relative; width: 100%; }
+.map-canvas { position: relative; width: 100%; min-width: 0; }
 .map-side {
-  width: 320px; border-left: 1px solid var(--line); padding: 16px;
+  flex: 0 0 290px; border-left: 1px solid var(--line); padding: 16px;
   background: rgba(0, 0, 0, .3); overflow-y: auto;
 }
 .map-node {

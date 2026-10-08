@@ -54,6 +54,7 @@
     if (opts.act) attrs += ' data-act="' + opts.act + '"';
     if (opts.index !== undefined) attrs += ' data-index="' + opts.index + '"';
     if (opts.uid !== undefined) attrs += ' data-uid="' + opts.uid + '"';
+    if (opts.marginLeft) attrs += ' style="margin-left:' + opts.marginLeft + 'px"';
     return '<div class="' + cls.join(' ') + '"' + attrs + '>' +
       '<div class="card-cost">' + card.cost() + '</div>' +
       '<div class="card-art">' + card.def.art + '</div>' +
@@ -159,6 +160,40 @@
       '</div>';
   }
 
+  /* ---------------- 手牌宽度自适应 ---------------- */
+  // 可用宽度 = 画面 1280 - 左侧能量区 150 - 右侧按钮区 172 - 边距 20
+  var CARD_W = 138, CARD_GAP = 8, HAND_AVAIL = 938, MIN_VISIBLE = 38;
+  function handOverlap(count) {
+    if (count <= 1) return 0;
+    var need = count * CARD_W + (count - 1) * CARD_GAP;
+    if (need <= HAND_AVAIL) return 0;
+    var overlap = Math.ceil((need - HAND_AVAIL) / (count - 1));
+    return Math.min(overlap, CARD_W - MIN_VISIBLE);
+  }
+
+  /* ---------------- 角色立绘：伊蕾娜（风格化手绘，非官方素材） ---------------- */
+  var HERO_SVG =
+    '<svg viewBox="0 0 200 240" xmlns="http://www.w3.org/2000/svg">' +
+    '<ellipse cx="100" cy="224" rx="72" ry="14" fill="rgba(168,110,224,.20)"/>' +
+    '<path d="M44 234 L58 132 Q100 114 142 132 L156 234 Z" fill="#1b1526" stroke="#3c3350" stroke-width="2"/>' +
+    '<path d="M68 130 Q100 152 132 130 L126 178 Q100 192 74 178 Z" fill="#241c33" stroke="#3c3350" stroke-width="2"/>' +
+    '<circle cx="100" cy="152" r="6" fill="#a86ee0" stroke="#e6d3ff" stroke-width="1.5"/>' +
+    '<rect x="92" y="110" width="16" height="26" fill="#efcdb2"/>' +
+    '<ellipse cx="100" cy="96" rx="30" ry="33" fill="#f6dcc4"/>' +
+    '<path d="M62 96 Q60 40 100 38 Q140 40 138 96 L136 152 Q128 118 100 116 Q72 118 64 152 Z" fill="#c9cad8"/>' +
+    '<path d="M70 86 Q72 52 100 50 Q128 52 130 86 Q120 64 100 64 Q80 64 70 86 Z" fill="#e3e4ee"/>' +
+    '<ellipse cx="88" cy="98" rx="5" ry="6.5" fill="#8b5cf6"/>' +
+    '<ellipse cx="112" cy="98" rx="5" ry="6.5" fill="#8b5cf6"/>' +
+    '<circle cx="89.6" cy="95.6" r="1.7" fill="#ffffff"/>' +
+    '<circle cx="113.6" cy="95.6" r="1.7" fill="#ffffff"/>' +
+    '<path d="M95 113 Q100 117 105 113" stroke="#c98d8d" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+    '<ellipse cx="100" cy="54" rx="66" ry="16" fill="#191325" stroke="#3c3350" stroke-width="2"/>' +
+    '<path d="M62 52 Q74 -4 118 8 Q108 32 96 52 Z" fill="#221a33" stroke="#3c3350" stroke-width="2"/>' +
+    '<path d="M96 52 Q108 32 118 8 Q126 2 132 6 L138 24 Q120 36 100 52 Z" fill="#2a2140" stroke="#3c3350" stroke-width="1.5"/>' +
+    '<circle cx="100" cy="46" r="7" fill="#a86ee0" stroke="#f0dcff" stroke-width="2"/>' +
+    '<path d="M100 39 L100 53 M93 46 L107 46" stroke="#f0dcff" stroke-width="1.6"/>' +
+    '</svg>';
+
   /* ---------------- 战斗界面 ---------------- */
   function renderCombat() {
     var c = game.combat;
@@ -166,36 +201,49 @@
     var enemies = alive.map(function (e, idx) {
       var pct = Math.max(0, Math.round(e.hp / e.maxHp * 100));
       return '<div class="enemy targetable" id="' + e.uid + '" data-act="enemy" data-index="' + idx + '">' +
-        intentHtml(e) +
         '<div class="sprite">' + e.art + '</div>' +
-        '<div class="hpbar" style="width:110px"><div class="fill" style="width:' + pct + '%"></div>' +
-        '<div class="txt">' + e.hp + '/' + e.maxHp + '</div></div>' +
+        '<div class="enemy-info">' +
+        intentHtml(e) +
+        '<div class="hpbar"><div class="fill" style="width:' + pct + '%"></div>' +
+        '<div class="txt">' + e.name + ' ' + e.hp + '/' + e.maxHp + '</div></div>' +
         '<div class="status-row">' + statusChips(e.status) + '</div>' +
-        '</div>';
-    }).join('<div style="width:10px"></div>');
+        '</div></div>';
+    }).join('');
 
     var pb = c.player;
+    var p = game.player;
+    var hpPct = Math.max(0, Math.round(p.hp / p.maxHp * 100));
+    var overlap = handOverlap(c.hand.length);
     var hand = c.hand.map(function (card, i) {
       return cardHtml(card, {
         index: i, act: 'card',
         selected: UI.selectedIndex === i,
-        unplayable: !game.cardPlayable(card)
+        unplayable: !game.cardPlayable(card),
+        marginLeft: i > 0 ? -overlap : 0
       });
     }).join('');
 
     return '<div id="combat">' +
-      '<div class="enemies-row">' + (enemies || '<div class="muted">场上已无敌人</div>') + '</div>' +
-      '<div class="player-area">' +
-      '<div class="stat"><div class="player-block" id="player"><b>' + pb.block + '</b><span class="lbl">格挡</span></div>' +
-      '<div class="player-statuses">' + statusChips(pb.status) + '</div></div>' +
-      '<div class="stat"><div class="player-block" style="border-color:#d9b45c;background:radial-gradient(circle at 50% 35%,#5a4a20,#211a0c);color:#ffe9a8">' +
-      '<b>' + c.energy + '/' + c.maxEnergy + '</b><span class="lbl">能量</span></div></div>' +
-      '<button class="primary" data-act="endturn" ' + (c.phase === 'player' ? '' : 'disabled') + '>结束回合</button>' +
+      '<div class="combat-main">' +
+      '<div class="player-panel">' +
+      '<div class="hero-portrait">' + HERO_SVG + '<div class="hero-name">伊蕾娜</div></div>' +
+      '<div class="hpbar hero-hp"><div class="fill" style="width:' + hpPct + '%"></div>' +
+      '<div class="txt">' + p.hp + ' / ' + p.maxHp + '</div></div>' +
+      '<div class="hero-block" id="player">🛡 格挡 <b>' + pb.block + '</b></div>' +
+      '<div class="status-row hero-status">' + statusChips(pb.status) + '</div>' +
+      '</div>' +
+      '<div class="field-middle">选中卡牌后点击右侧敌人，或将卡牌拖拽到敌人身上</div>' +
+      '<div class="enemies-col">' + (enemies || '<div class="muted">场上已无敌人</div>') + '</div>' +
       '</div>' +
       '<div class="hand-area"><div class="hand">' + hand + '</div>' +
       '<div class="pile-info left">抽牌堆 <b>' + c.drawPile.length + '</b></div>' +
       '<div class="pile-info right">弃牌堆 <b>' + c.discardPile.length + '</b> · 消耗 <b>' + c.exhaustPile.length + '</b></div>' +
-      '</div></div>';
+      '</div>' +
+      '<div class="energy-orb' + (c.energy === 0 ? ' empty' : '') + '">' +
+      '<b>' + c.energy + '/' + c.maxEnergy + '</b><span>能量</span></div>' +
+      '<button class="primary end-turn-btn" data-act="endturn" ' +
+      (c.phase === 'player' ? '' : 'disabled') + '>结束回合</button>' +
+      '</div>';
   }
 
   /* ---------------- 地图界面 ---------------- */
@@ -203,14 +251,14 @@
     var m = game.map;
     if (!m) return '<div class="screen"></div>';
     var height = m.height;
-    var edgeSvg = '<svg class="map-edges" width="100%" height="' + height + '">';
+    var edgeSvg = '<svg class="map-edges" width="100%" height="' + height + '" preserveAspectRatio="none">';
     Object.keys(m.edges).forEach(function (fromId) {
       var a = m.nodes[fromId];
       m.edges[fromId].forEach(function (toId) {
         var b = m.nodes[toId];
         if (!b) return;
         var lit = (a.id === game.currentNodeId);
-        edgeSvg += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y +
+        edgeSvg += '<line x1="' + a.xPct + '%" y1="' + a.y + '" x2="' + b.xPct + '%" y2="' + b.y +
           '" stroke="' + (lit ? '#d9b45c' : '#3a3149') + '" stroke-width="' + (lit ? 2.5 : 1.5) + '"' +
           (lit ? '' : ' stroke-dasharray="4 4"') + '/>';
       });
@@ -226,7 +274,7 @@
       if (n.visited) cls.push('visited');
       if (id === game.currentNodeId) cls.push('current');
       var attr = available ? ' data-act="node" data-id="' + id + '"' : '';
-      nodeHtml += '<div class="' + cls.join(' ') + '" style="left:' + n.x + 'px;top:' + n.y + 'px"' + attr +
+      nodeHtml += '<div class="' + cls.join(' ') + '" style="left:' + n.xPct + '%;top:' + n.y + 'px"' + attr +
         ' title="' + esc(n.name) + '">' + n.icon + '</div>';
     });
 
