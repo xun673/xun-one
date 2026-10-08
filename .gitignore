@@ -1,0 +1,11 @@
+# IDE 项目数据（非源码，不入库）
+.codebuddy/
+
+# 依赖与运行时产物
+node_modules/
+*.log
+test/out.txt
+
+# 系统文件
+.DS_Store
+Thumbs.db

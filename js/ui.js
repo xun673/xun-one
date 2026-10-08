@@ -1,0 +1,651 @@
+/* ===== UI 渲染与交互 ===== */
+(function (root) {
+  'use strict';
+  var STS = (root.STS = root.STS || {});
+
+  var UI = {};
+  var game = null;
+  var appEl = null;
+  var dragState = null;
+
+  var STATUS_META = STS.STATUS_META;
+  var RELICS = STS.RELICS;
+
+  UI.init = function (el, g) {
+    appEl = el;
+    game = g;
+    appEl.addEventListener('click', onClick);
+    appEl.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('keydown', onKeyDown);
+  };
+
+  UI.setGame = function (g) { game = g; };
+  UI.selectedIndex = -1;
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* ---------------- 通用片段 ---------------- */
+  function statusChips(status) {
+    var out = '';
+    Object.keys(status).forEach(function (k) {
+      var v = status[k];
+      if (!v) return;
+      var meta = STATUS_META[k];
+      if (!meta) return;
+      out += '<span class="status-chip ' + meta.kind + '" title="' + esc(meta.name + '：' + meta.desc) + '">' +
+        meta.icon + ' ' + meta.name + ' ' + v + '</span>';
+    });
+    return out;
+  }
+
+  function cardHtml(card, opts) {
+    opts = opts || {};
+    var typeName = card.type() === 'attack' ? '攻击' : card.type() === 'skill' ? '技能' : '能力';
+    var cls = ['card', card.type()];
+    if (card.upgraded) cls.push('card-upgraded');
+    if (opts.small) cls.push('card-small');
+    if (opts.selected) cls.push('selected');
+    if (opts.unplayable) cls.push('unplayable');
+    var attrs = '';
+    if (opts.act) attrs += ' data-act="' + opts.act + '"';
+    if (opts.index !== undefined) attrs += ' data-index="' + opts.index + '"';
+    if (opts.uid !== undefined) attrs += ' data-uid="' + opts.uid + '"';
+    return '<div class="' + cls.join(' ') + '"' + attrs + '>' +
+      '<div class="card-cost">' + card.cost() + '</div>' +
+      '<div class="card-art">' + card.def.art + '</div>' +
+      '<div class="card-name">' + esc(card.name()) + '</div>' +
+      '<div class="card-type">' + typeName + (card.def.exhaust ? ' · 消耗' : '') + '</div>' +
+      '<div class="card-text">' + card.text() + '</div>' +
+      (opts.price !== undefined ? '<div class="card-type rarity-rare">' + opts.price + ' 金币</div>' : '') +
+      '</div>';
+  }
+
+  function intentHtml(e) {
+    if (!e.intent) return '<div class="intent">—</div>';
+    var it = e.intent;
+    var dmg = game.intentDamage(e);
+    var icon = '❓', txt = '';
+    if (it.intent === 'attack' || it.intent === 'attack_debuff') {
+      icon = '⚔️';
+      txt = dmg + (it.times > 1 ? ' × ' + it.times : '');
+      if (it.intent === 'attack_debuff') txt += ' ☠';
+    } else if (it.intent === 'defend') {
+      icon = '🛡️'; txt = it.block ? String(it.block) : '';
+    } else if (it.intent === 'buff') { icon = '⬆️'; txt = '强化'; }
+    else if (it.intent === 'debuff') { icon = '☠️'; txt = '诅咒'; }
+    return '<div class="intent" title="' + esc(it.name) + '">' + icon + ' <b>' + txt + '</b></div>';
+  }
+
+  function restHealAmount() {
+    var bonus = 0;
+    game.player.relics.forEach(function (id) {
+      var r = RELICS[id];
+      if (r && r.restBonus) bonus += r.restBonus;
+    });
+    return Math.floor(game.player.maxHp * 0.3 * (1 + bonus));
+  }
+
+  /* ---------------- 主渲染 ---------------- */
+  UI.render = function () {
+    if (!appEl) return;
+    if (!game || game.screen === 'title') {
+      appEl.innerHTML = renderTitle();
+      return;
+    }
+    if (game.screen === 'victory') {
+      appEl.innerHTML = renderEnd(true);
+      return;
+    }
+    var html = renderTopbar() +
+      (game.screen === 'combat' ? renderCombat() : renderMap()) +
+      renderLog() + renderOverlay() + renderPending();
+    appEl.innerHTML = html;
+    processFX();
+    if (game.screen !== 'combat') autoScrollMap();
+  };
+
+  function renderTitle() {
+    return '<div class="screen center-col">' +
+      '<h1 class="logo">深渊尖塔</h1>' +
+      '<div class="subtitle">A S H E N &nbsp; S P I R E</div>' +
+      '<div class="muted" style="max-width:540px;text-align:center;line-height:1.8">' +
+      '构筑你的牌组，攀爬三层高塔，在每一场回合制卡牌战斗中做出抉择。<br>' +
+      '每一次倒下都是新的开始。' +
+      '</div>' +
+      '<div class="row" style="margin-top:22px">' +
+      '<input class="seed-input" id="seed-input" placeholder="输入种子（可留空）" />' +
+      '<button class="primary" data-act="start" style="margin-left:10px">开始爬塔</button>' +
+      '</div>' +
+      '<div class="muted" style="margin-top:18px">操作：点击或拖拽卡牌出牌 · 数字键 1-9 快速出牌 · 空格结束回合</div>' +
+      '</div>';
+  }
+
+  function renderEnd(won) {
+    return '<div class="screen center-col">' +
+      '<h1 class="logo" style="font-size:52px">' + (won ? '登 顶 ！' : '倒 下 了') + '</h1>' +
+      '<div class="subtitle">' + (won ? '深渊主宰已被击败' : '第 ' + game.act + ' 幕 · ' + game.floorLabel) + '</div>' +
+      '<div class="panel" style="min-width:320px;text-align:center;line-height:2">' +
+      '<div>种子：<b>' + esc(game.seed) + '</b></div>' +
+      '<div>牌组：<b>' + game.player.deck.length + '</b> 张</div>' +
+      '<div>金币：<b>' + game.player.gold + '</b></div>' +
+      '<div>遗物：<b>' + game.player.relics.length + '</b> 件</div>' +
+      '</div>' +
+      '<button class="gold" data-act="restart">再来一局</button>' +
+      '</div>';
+  }
+
+  function renderTopbar() {
+    var p = game.player;
+    var pct = Math.max(0, Math.round(p.hp / p.maxHp * 100));
+    var relics = p.relics.map(function (id) {
+      var r = RELICS[id];
+      return '<span class="relic-chip" title="' + esc(r.name + '：' + r.desc) + '">' + r.art + '</span>';
+    }).join('');
+    var actName = STS.ENCOUNTERS[game.act] ? STS.ENCOUNTERS[game.act].name : '';
+    var rowInfo = game.currentRow >= 0 ? ' · 第 ' + (game.currentRow + 1) + ' 层' : '';
+    return '<div id="topbar">' +
+      '<div class="stat"><span class="icon">❤️</span>' +
+      '<div class="hpbar"><div class="fill" style="width:' + pct + '%"></div>' +
+      '<div class="txt">' + p.hp + ' / ' + p.maxHp + '</div></div></div>' +
+      '<div class="stat"><span class="icon">🪙</span><b>' + p.gold + '</b></div>' +
+      '<div class="relic-strip">' + relics + '</div>' +
+      '<div class="spacer"></div>' +
+      '<div class="stat"><span class="tag">第 ' + game.act + ' 幕 · ' + actName + rowInfo + '</span></div>' +
+      '<button data-act="viewdeck">牌组 ' + p.deck.length + '</button>' +
+      '</div>';
+  }
+
+  /* ---------------- 战斗界面 ---------------- */
+  function renderCombat() {
+    var c = game.combat;
+    var alive = c.enemies.filter(function (e) { return e.alive; });
+    var enemies = alive.map(function (e, idx) {
+      var pct = Math.max(0, Math.round(e.hp / e.maxHp * 100));
+      return '<div class="enemy targetable" id="' + e.uid + '" data-act="enemy" data-index="' + idx + '">' +
+        intentHtml(e) +
+        '<div class="sprite">' + e.art + '</div>' +
+        '<div class="hpbar" style="width:110px"><div class="fill" style="width:' + pct + '%"></div>' +
+        '<div class="txt">' + e.hp + '/' + e.maxHp + '</div></div>' +
+        '<div class="status-row">' + statusChips(e.status) + '</div>' +
+        '</div>';
+    }).join('<div style="width:10px"></div>');
+
+    var pb = c.player;
+    var hand = c.hand.map(function (card, i) {
+      return cardHtml(card, {
+        index: i, act: 'card',
+        selected: UI.selectedIndex === i,
+        unplayable: !game.cardPlayable(card)
+      });
+    }).join('');
+
+    return '<div id="combat">' +
+      '<div class="enemies-row">' + (enemies || '<div class="muted">场上已无敌人</div>') + '</div>' +
+      '<div class="player-area">' +
+      '<div class="stat"><div class="player-block" id="player"><b>' + pb.block + '</b><span class="lbl">格挡</span></div>' +
+      '<div class="player-statuses">' + statusChips(pb.status) + '</div></div>' +
+      '<div class="stat"><div class="player-block" style="border-color:#d9b45c;background:radial-gradient(circle at 50% 35%,#5a4a20,#211a0c);color:#ffe9a8">' +
+      '<b>' + c.energy + '/' + c.maxEnergy + '</b><span class="lbl">能量</span></div></div>' +
+      '<button class="primary" data-act="endturn" ' + (c.phase === 'player' ? '' : 'disabled') + '>结束回合</button>' +
+      '</div>' +
+      '<div class="hand-area"><div class="hand">' + hand + '</div>' +
+      '<div class="pile-info left">抽牌堆 <b>' + c.drawPile.length + '</b></div>' +
+      '<div class="pile-info right">弃牌堆 <b>' + c.discardPile.length + '</b> · 消耗 <b>' + c.exhaustPile.length + '</b></div>' +
+      '</div></div>';
+  }
+
+  /* ---------------- 地图界面 ---------------- */
+  function renderMap() {
+    var m = game.map;
+    if (!m) return '<div class="screen"></div>';
+    var height = m.height;
+    var edgeSvg = '<svg class="map-edges" width="100%" height="' + height + '">';
+    Object.keys(m.edges).forEach(function (fromId) {
+      var a = m.nodes[fromId];
+      m.edges[fromId].forEach(function (toId) {
+        var b = m.nodes[toId];
+        if (!b) return;
+        var lit = (a.id === game.currentNodeId);
+        edgeSvg += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y +
+          '" stroke="' + (lit ? '#d9b45c' : '#3a3149') + '" stroke-width="' + (lit ? 2.5 : 1.5) + '"' +
+          (lit ? '' : ' stroke-dasharray="4 4"') + '/>';
+      });
+    });
+    edgeSvg += '</svg>';
+
+    var nodeHtml = '';
+    Object.keys(m.nodes).forEach(function (id) {
+      var n = m.nodes[id];
+      var available = game.canEnterNode(id);
+      var cls = ['map-node'];
+      if (available) cls.push('available');
+      if (n.visited) cls.push('visited');
+      if (id === game.currentNodeId) cls.push('current');
+      var attr = available ? ' data-act="node" data-id="' + id + '"' : '';
+      nodeHtml += '<div class="' + cls.join(' ') + '" style="left:' + n.x + 'px;top:' + n.y + 'px"' + attr +
+        ' title="' + esc(n.name) + '">' + n.icon + '</div>';
+    });
+
+    var sideHtml = '<div class="map-side">' +
+      '<h2 class="title" style="font-size:20px">塔层路线</h2>' +
+      '<div class="muted">点击发光的节点前进，路线不可逆。</div><div class="divider"></div>' +
+      '<div class="muted" style="line-height:1.9">' +
+      '<div>⚔️ 普通战斗 · 金币与卡牌</div>' +
+      '<div>💀 精英 · 高风险，掉落遗物</div>' +
+      '<div>👑 首领 · 通往下一幕</div>' +
+      '<div>🔥 休息点 · 回血或升级卡牌</div>' +
+      '<div>🎁 宝箱 · 遗物或大量金币</div>' +
+      '<div>🏪 商店 · 消费金币强化牌组</div>' +
+      '<div>❓ 事件 · 未知的选择</div>' +
+      '</div><div class="divider"></div>' +
+      '<div class="muted">当前位置：' + (game.currentRow >= 0 ? '第 ' + (game.currentRow + 1) + ' 层' : '尚未出发') + '</div>' +
+      '</div>';
+
+    return '<div id="mapview"><div class="map-scroll" id="map-scroll">' +
+      '<div class="map-canvas" style="height:' + (height + 40) + 'px">' + edgeSvg + nodeHtml + '</div>' +
+      '</div>' + sideHtml + '</div>';
+  }
+
+  function autoScrollMap() {
+    var el = document.getElementById('map-scroll');
+    if (!el) return;
+    var y = 60 + Math.max(0, game.currentRow) * 96 - 300;
+    el.scrollTop = Math.max(0, y);
+  }
+
+  function renderLog() {
+    var lines = game.log.slice(-8).map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('');
+    return '<div id="log">' + lines + '</div>';
+  }
+
+  /* ---------------- 覆盖层 ---------------- */
+  function renderOverlay() {
+    var o = game.overlay;
+    if (!o) return '';
+    if (o.type === 'reward') return renderReward(o);
+    if (o.type === 'defeat') {
+      return '<div class="overlay"><div class="panel modal">' +
+        '<h2 class="title" style="color:#c0392b">你倒下了</h2>' +
+        '<div class="muted">第 ' + game.act + ' 幕 · ' + esc(game.floorLabel) + '</div>' +
+        '<div class="divider"></div>' +
+        '<button class="gold" data-act="restart">重新开始</button>' +
+        '</div></div>';
+    }
+    if (o.type === 'rest') {
+      return '<div class="overlay"><div class="panel modal">' +
+        '<h2 class="title">🔥 营火休整</h2>' +
+        '<div class="muted">在火堆旁选择一种休息方式。</div><div class="divider"></div>' +
+        '<div class="row" style="justify-content:center">' +
+        '<button class="primary" data-act="restheal">休息 · 回复 ' + restHealAmount() + ' 点生命</button>' +
+        '<button class="gold" data-act="restupgrade">锻造 · 升级一张牌</button>' +
+        '</div></div></div>';
+    }
+    if (o.type === 'treasure') {
+      var body;
+      if (!o.opened) body = '<button class="gold" data-act="opentreasure">打开宝箱</button>';
+      else if (o.relic) {
+        var tr = RELICS[o.relic];
+        body = '<div style="font-size:46px">' + tr.art + '</div><div><b>' + tr.name + '</b></div>' +
+          '<div class="muted">' + esc(tr.desc) + '</div>';
+      } else {
+        body = '<div style="font-size:46px">🪙</div><div>获得 <b class="rarity-rare">' + o.gold + '</b> 金币</div>';
+      }
+      return '<div class="overlay"><div class="panel modal">' +
+        '<h2 class="title">🎁 宝箱</h2>' + body +
+        (o.opened ? '<div class="divider"></div><button class="gold" data-act="closetreasure">继续</button>' : '') +
+        '</div></div>';
+    }
+    if (o.type === 'shop') return renderShop(o);
+    if (o.type === 'event') return renderEvent(o);
+    return '';
+  }
+
+  function renderReward(o) {
+    var cardList = o.taken ? '<div class="muted">你已选择了卡牌</div>' :
+      o.cards.map(function (id) {
+        return cardHtml(new STS.Card(id), { act: 'rewardcard', index: id, small: true });
+      }).join('');
+    var relicHtml = '';
+    if (o.relic && !o.relicTaken) {
+      var r = RELICS[o.relic];
+      relicHtml = '<div class="divider"></div>' +
+        '<div class="panel" style="display:inline-flex;gap:14px;cursor:pointer" data-act="rewardrelic">' +
+        '<div style="font-size:34px">' + r.art + '</div>' +
+        '<div style="text-align:left"><b>' + r.name + '</b><div class="muted">' + esc(r.desc) + '</div></div>' +
+        '</div>';
+    }
+    return '<div class="overlay"><div class="panel modal">' +
+      '<h2 class="title">战斗胜利</h2>' +
+      '<div>获得金币 <b class="rarity-rare">' + o.gold + '</b></div>' +
+      '<div class="divider"></div>' +
+      '<div class="card-grid">' + cardList + '</div>' +
+      relicHtml +
+      '<div class="divider"></div>' +
+      '<button class="gold" data-act="closereward">继续</button>' +
+      '</div></div>';
+  }
+
+  function renderShop(o) {
+    var d = o.data;
+    var cards = d.cards.map(function (item, i) {
+      if (item.sold) return '<div class="card card-small" style="opacity:.3"><div class="card-art">✔️</div>' +
+        '<div class="card-name">已售出</div></div>';
+      var c = new STS.Card(item.id);
+      var afford = game.player.gold >= item.price;
+      return cardHtml(c, { small: true, act: 'shopcard', index: i, price: item.price, unplayable: !afford });
+    }).join('');
+    var relics = d.relics.map(function (item, i) {
+      var r = RELICS[item.id];
+      if (item.sold) return '<div class="panel muted" style="width:210px">已售出</div>';
+      var afford = game.player.gold >= item.price;
+      return '<div class="panel" data-act="shoprelic" data-index="' + i + '" style="width:210px;cursor:pointer;' +
+        (afford ? '' : 'opacity:.45') + '">' +
+        '<div style="font-size:28px">' + r.art + '</div><b>' + r.name + '</b>' +
+        '<div class="muted" style="font-size:11px">' + esc(r.desc) + '</div>' +
+        '<div class="rarity-rare">' + item.price + ' 金币</div></div>';
+    }).join('');
+    var canRemove = !d.removeUsed && game.player.gold >= d.removePrice;
+    return '<div class="overlay"><div class="panel modal">' +
+      '<h2 class="title">🏪 商店 · 持有 ' + game.player.gold + ' 金币</h2>' +
+      '<div class="muted">卡牌</div><div class="card-grid">' + cards + '</div>' +
+      '<div class="divider"></div><div class="muted">遗物</div>' +
+      '<div class="row" style="justify-content:center">' + (relics || '<div class="muted">已售罄</div>') + '</div>' +
+      '<div class="divider"></div>' +
+      '<div class="row" style="justify-content:center">' +
+      '<button data-act="shopremove" ' + (canRemove ? '' : 'disabled') + '>移除一张牌（' + d.removePrice + ' 金币）</button>' +
+      '<button class="gold" data-act="closeshop">离开商店</button>' +
+      '</div></div></div>';
+  }
+
+  function renderEvent(o) {
+    var ev = o.data;
+    var body;
+    if (o.result === null || o.result === undefined) {
+      body = ev.options.map(function (opt, i) {
+        var enabled = !opt.enabled || opt.enabled(game);
+        return '<button class="primary" data-act="eventoption" data-index="' + i + '"' + (enabled ? '' : ' disabled') +
+          ' style="min-width:280px">' + esc(opt.label) + '</button>';
+      }).join('');
+    } else {
+      body = '<div class="muted">你做出了选择。</div>';
+    }
+    return '<div class="overlay"><div class="panel modal">' +
+      '<div style="font-size:44px">' + ev.art + '</div>' +
+      '<h2 class="title">' + esc(ev.name) + '</h2>' +
+      '<div class="muted" style="max-width:520px;line-height:1.8">' + esc(ev.text) + '</div>' +
+      '<div class="divider"></div>' +
+      '<div class="choice-col" style="align-items:center">' + body + '</div>' +
+      (o.done ? '<div class="divider"></div><button class="gold" data-act="closeevent">继续</button>' : '') +
+      '</div></div>';
+  }
+
+  /* ---------------- 待选择卡牌弹窗 ---------------- */
+  function renderPending() {
+    var p = game.pending;
+    if (!p) return '';
+    var list = p.cards.map(function (card) {
+      if (p.cb) return cardHtml(card, { small: true, act: 'pick', uid: card.uid });
+      return cardHtml(card, { small: true });
+    }).join('');
+    return '<div class="overlay"><div class="panel modal">' +
+      '<h2 class="title">' + esc(p.title) + '</h2>' +
+      '<div class="card-grid">' + list + '</div>' +
+      '<div class="divider"></div>' +
+      '<button class="gold" data-act="closepending">' + (p.cb ? '取消' : '关闭') + '</button>' +
+      '</div></div>';
+  }
+
+  function findCardByUid(uid) {
+    if (!game.player) return null;
+    var out = null;
+    game.player.deck.forEach(function (c) { if (String(c.uid) === String(uid)) out = c; });
+    return out;
+  }
+
+  /* ---------------- 特效 ---------------- */
+  function processFX() {
+    if (!game) return;
+    var items = game.fx;
+    if (!items.length) return;
+    game.fx = [];
+    items.forEach(function (f) {
+      var el = document.getElementById(f.target);
+      if (!el) return;
+      var rect = el.getBoundingClientRect();
+      var num = document.createElement('div');
+      num.className = 'float-num';
+      num.textContent = (f.kind === 'damage' ? '-' : f.kind === 'heal' ? '+' : '⛨') + f.amount;
+      num.style.color = f.kind === 'damage' ? '#ff6b6b' : f.kind === 'heal' ? '#7ee787' : '#8fd3ff';
+      num.style.left = (rect.left + rect.width / 2) + 'px';
+      num.style.top = (rect.top + 10) + 'px';
+      document.body.appendChild(num);
+      setTimeout(function () { if (num.parentNode) num.parentNode.removeChild(num); }, 1000);
+      if (f.kind === 'damage') {
+        el.classList.add('shake');
+        setTimeout(function () { el.classList.remove('shake'); }, 340);
+      }
+    });
+  }
+
+  /* ---------------- 交互 ---------------- */
+  function rerender() { UI.render(); }
+
+  function onClick(ev) {
+    var target = ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!target) return;
+    var act = target.getAttribute('data-act');
+    var idx = target.getAttribute('data-index');
+    dispatch(act, idx, target);
+  }
+
+  function dispatch(act, idx, el) {
+    switch (act) {
+      case 'start': {
+        var input = document.getElementById('seed-input');
+        var seed = (input && input.value.trim()) || String(Date.now());
+        STS.startRun(seed);
+        break;
+      }
+      case 'restart':
+        STS.startRun(String(Date.now()));
+        break;
+      case 'node':
+        if (game.enterNode(el.getAttribute('data-id'))) { UI.selectedIndex = -1; rerender(); }
+        break;
+      case 'card':
+        tryPlay(parseInt(idx, 10), null);
+        break;
+      case 'enemy': {
+        if (UI.selectedIndex >= 0) {
+          tryPlay(UI.selectedIndex, parseInt(idx, 10));
+        }
+        break;
+      }
+      case 'endturn':
+        if (game.combat && !game.combat.over) {
+          UI.selectedIndex = -1;
+          game.endPlayerTurn();
+          rerender();
+        }
+        break;
+      case 'rewardcard':
+        if (game.overlay && !game.overlay.taken) {
+          game.takeRewardCard(el.getAttribute('data-index'));
+          rerender();
+        }
+        break;
+      case 'rewardrelic':
+        if (game.overlay && game.overlay.relic && !game.overlay.relicTaken) {
+          game.grantRelic(game.overlay.relic);
+          game.overlay.relicTaken = true;
+          rerender();
+        }
+        break;
+      case 'closereward':
+        game.closeReward();
+        rerender();
+        break;
+      case 'restheal':
+        game.restHeal();
+        rerender();
+        break;
+      case 'restupgrade':
+        game.restUpgrade();
+        rerender();
+        break;
+      case 'opentreasure':
+        game.openTreasure();
+        rerender();
+        break;
+      case 'closetreasure':
+        game.closeTreasure();
+        rerender();
+        break;
+      case 'shopcard':
+        if (game.shopBuyCard(parseInt(idx, 10))) rerender();
+        break;
+      case 'shoprelic':
+        if (game.shopBuyRelic(parseInt(idx, 10))) rerender();
+        break;
+      case 'shopremove':
+        if (game.shopRemoveCard()) rerender();
+        break;
+      case 'closeshop':
+        game.closeShop();
+        rerender();
+        break;
+      case 'eventoption':
+        game.chooseEventOption(parseInt(idx, 10));
+        rerender();
+        break;
+      case 'closeevent':
+        game.closeEvent();
+        rerender();
+        break;
+      case 'viewdeck':
+        game.viewDeck();
+        rerender();
+        break;
+      case 'pick': {
+        var card = findCardByUid(el.getAttribute('data-uid'));
+        if (card) game.choosePendingCard(card);
+        rerender();
+        break;
+      }
+      case 'closepending':
+        game.closePending();
+        rerender();
+        break;
+    }
+  }
+
+  function tryPlay(handIndex, targetIndex) {
+    if (!game.combat || game.combat.over || game.combat.phase !== 'player') return;
+    var card = game.combat.hand[handIndex];
+    if (!card) return;
+    if (!game.cardPlayable(card)) return;
+    // 需要指定目标的牌：先选中，再点敌人
+    if (card.target() === 'enemy' && (targetIndex === null || targetIndex === undefined)) {
+      UI.selectedIndex = handIndex;
+      rerender();
+      return;
+    }
+    UI.selectedIndex = -1;
+    if (game.playCard(handIndex, targetIndex || 0)) rerender();
+  }
+
+  /* ---------------- 拖拽出牌 ---------------- */
+  function onMouseDown(ev) {
+    if (!game || !game.combat) return;
+    var cardEl = ev.target.closest ? ev.target.closest('.card[data-act="card"]') : null;
+    if (!cardEl) return;
+    var index = parseInt(cardEl.getAttribute('data-index'), 10);
+    var card = game.combat.hand[index];
+    if (!card || !game.cardPlayable(card)) return;
+    dragState = { index: index, el: cardEl, moved: false, ghost: null };
+    cardEl.classList.add('dragging');
+  }
+
+  function onMouseMove(ev) {
+    if (!dragState) return;
+    dragState.moved = true;
+    if (!dragState.ghost) {
+      var ghost = dragState.el.cloneNode(true);
+      ghost.id = 'drag-ghost';
+      ghost.classList.remove('dragging');
+      ghost.style.position = 'fixed';
+      document.body.appendChild(ghost);
+      dragState.ghost = ghost;
+    }
+    dragState.ghost.style.left = ev.clientX + 'px';
+    dragState.ghost.style.top = ev.clientY + 'px';
+    highlight(ev.clientX, ev.clientY);
+  }
+
+  function onMouseUp(ev) {
+    if (!dragState) return;
+    var d = dragState;
+    dragState = null;
+    if (d.el && d.el.classList) d.el.classList.remove('dragging');
+    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    clearHighlight();
+    if (!d.moved) return; // 视为点击
+    var handEl = document.querySelector('.hand-area');
+    if (!handEl) return;
+    var rect = handEl.getBoundingClientRect();
+    if (ev.clientY > rect.top + 30) return; // 未拖出到战场
+    var targetIndex = 0;
+    var enemyEl = document.elementFromPoint(ev.clientX, ev.clientY);
+    if (enemyEl && enemyEl.closest) {
+      var eEl = enemyEl.closest('.enemy');
+      if (eEl && eEl.getAttribute('data-index') !== null) targetIndex = parseInt(eEl.getAttribute('data-index'), 10) || 0;
+    }
+    UI.selectedIndex = -1;
+    if (game.combat && !game.combat.over && game.combat.phase === 'player') {
+      game.playCard(d.index, targetIndex);
+      rerender();
+    }
+  }
+
+  function highlight(x, y) {
+    clearHighlight();
+    var el = document.elementFromPoint(x, y);
+    if (!el || !el.closest) return;
+    var eEl = el.closest('.enemy');
+    if (eEl) eEl.classList.add('target-hover');
+  }
+
+  function clearHighlight() {
+    var list = document.querySelectorAll('.enemy.target-hover');
+    for (var i = 0; i < list.length; i++) list[i].classList.remove('target-hover');
+  }
+
+  /* ---------------- 键盘 ---------------- */
+  function onKeyDown(ev) {
+    if (!game || game.screen === 'title') return;
+    if (ev.key === 'Escape') {
+      if (game.pending) { game.closePending(); rerender(); }
+      return;
+    }
+    if (game.screen === 'combat' && game.combat && !game.combat.over && game.combat.phase === 'player') {
+      if (ev.code === 'Space' || ev.key === 'Enter') {
+        ev.preventDefault();
+        UI.selectedIndex = -1;
+        game.endPlayerTurn();
+        rerender();
+        return;
+      }
+      if (/^[1-9]$/.test(ev.key)) {
+        var i = parseInt(ev.key, 10) - 1;
+        if (i < game.combat.hand.length) tryPlay(i, null);
+      }
+    }
+  }
+
+  STS.UI = UI;
+
+})(typeof window !== 'undefined' ? window : globalThis);
