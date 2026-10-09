@@ -48,19 +48,19 @@
   var CARDS = {
     /* --- 初始牌 --- */
     strike: {
-      name: '斩击', cost: 1, type: 'attack', target: 'enemy', rarity: 'basic', art: '⚔️',
+      name: '魔弹术', cost: 1, type: 'attack', target: 'enemy', rarity: 'basic', art: '✨',
       damage: 6, upDamage: 9,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。'; },
       play: function (x) { x.attack(x.target, x.card.dmg(), 1); }
     },
     defend: {
-      name: '铁壁', cost: 1, type: 'skill', target: 'none', rarity: 'basic', art: '🛡️',
+      name: '守护结界', cost: 1, type: 'skill', target: 'none', rarity: 'basic', art: '🛡️',
       block: 5, upBlock: 8,
       text: function (c) { return '获得 <b>' + c.blk() + '</b> 点格挡。'; },
       play: function (x) { x.block(x.card.blk()); }
     },
     bash: {
-      name: '重击', cost: 2, type: 'attack', target: 'enemy', rarity: 'basic', art: '🔨',
+      name: '破魔冲击', cost: 2, type: 'attack', target: 'enemy', rarity: 'basic', art: '💥',
       damage: 9, upDamage: 12, vuln: 2, upVuln: 3,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。给予 <b>' + c.v('vuln') + '</b> 层易伤。'; },
       play: function (x) {
@@ -71,88 +71,88 @@
 
     /* --- 普通 --- */
     cleave: {
-      name: '横扫', cost: 1, type: 'attack', target: 'all', rarity: 'common', art: '🌊',
+      name: '扫帚横扫', cost: 1, type: 'attack', target: 'all', rarity: 'common', art: '🧹',
       damage: 8, upDamage: 11,
       text: function (c) { return '对<b>所有</b>敌人造成 <b>' + c.dmg() + '</b> 点伤害。'; },
       play: function (x) { x.attackAll(x.card.dmg(), 1); }
     },
     ironWave: {
-      name: '铁拳冲击', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '💥',
+      name: '风之刃', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '🌬️',
       damage: 5, upDamage: 7, block: 5, upBlock: 7,
       text: function (c) { return '获得 <b>' + c.blk() + '</b> 点格挡。造成 <b>' + c.dmg() + '</b> 点伤害。'; },
       play: function (x) { x.block(x.card.blk()); x.attack(x.target, x.card.dmg(), 1); }
     },
     pommelStrike: {
-      name: '柄击', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '🔰',
+      name: '咒击', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '💫',
       damage: 9, upDamage: 10, draw: 1, upDraw: 2,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。抽 <b>' + c.v('draw') + '</b> 张牌。'; },
       play: function (x) { x.attack(x.target, x.card.dmg(), 1); x.draw(x.card.v('draw')); }
     },
     shrugItOff: {
-      name: '卸力', cost: 1, type: 'skill', target: 'none', rarity: 'common', art: '🧱',
+      name: '旅人从容', cost: 1, type: 'skill', target: 'none', rarity: 'common', art: '🎒',
       block: 8, upBlock: 11, draw: 1,
       text: function (c) { return '获得 <b>' + c.blk() + '</b> 点格挡。抽 <b>1</b> 张牌。'; },
       play: function (x) { x.block(x.card.blk()); x.draw(1); }
     },
     anger: {
-      name: '怒意', cost: 0, type: 'attack', target: 'enemy', rarity: 'common', art: '😠',
+      name: '魔弹连射', cost: 0, type: 'attack', target: 'enemy', rarity: 'common', art: '✨',
       damage: 6, upDamage: 8, selfDiscard: true,
-      text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。将一张怒意放入弃牌堆。'; },
+      text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。将一张魔弹连射放入弃牌堆。'; },
       play: function (x) {
         x.attack(x.target, x.card.dmg(), 1);
         x.addToDiscard('anger', x.card.upgraded);
       }
     },
     clash: {
-      name: '猛撞', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '🪓',
+      name: '乘风冲撞', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '🧹',
       damage: 14, upDamage: 18,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。<i>仅当你手中全是攻击牌时可用。</i>'; },
       canPlay: function (x) { return x.handAlive().every(function (c) { return c.type() === 'attack'; }); },
       play: function (x) { x.attack(x.target, x.card.dmg(), 1); }
     },
     bodySlam: {
-      name: '肉弹冲撞', cost: 1, upCost: 0, type: 'attack', target: 'enemy', rarity: 'common', art: '🗿',
+      name: '护盾反震', cost: 1, upCost: 0, type: 'attack', target: 'enemy', rarity: 'common', art: '🛡️',
       text: function () { return '造成等同于你当前<b>格挡</b>值的伤害。'; },
       play: function (x) { x.attack(x.target, x.getBlock(), 1); }
     },
     flex: {
-      name: '屈肌', cost: 0, type: 'skill', target: 'none', rarity: 'common', art: '💪',
+      name: '魔力增幅', cost: 0, type: 'skill', target: 'none', rarity: 'common', art: '💪',
       strength: 2, upStrength: 3,
       text: function (c) { return '获得 <b>' + c.v('strength') + '</b> 点力量。'; },
       play: function (x) { x.status('player', 'strength', x.card.v('strength')); }
     },
     trueGrit: {
-      name: '真勇气', cost: 1, type: 'skill', target: 'none', rarity: 'common', art: '🧘',
+      name: '断舍离', cost: 1, type: 'skill', target: 'none', rarity: 'common', art: '🎒',
       block: 7, upBlock: 11, exhaustRandom: 1,
       text: function (c) { return '获得 <b>' + c.blk() + '</b> 点格挡。随机消耗 <b>1</b> 张手牌。'; },
       play: function (x) { x.block(x.card.blk()); if (!x.card.upgraded) x.exhaustRandomHand(1); }
     },
     thunderclap: {
-      name: '雷鸣一击', cost: 1, type: 'attack', target: 'all', rarity: 'common', art: '⚡',
+      name: '雷鸣咒', cost: 1, type: 'attack', target: 'all', rarity: 'common', art: '⚡',
       damage: 4, upDamage: 7, vuln: 1, upVuln: 2,
       text: function (c) { return '对<b>所有</b>敌人造成 <b>' + c.dmg() + '</b> 点伤害并给予 <b>' + c.v('vuln') + '</b> 层易伤。'; },
       play: function (x) { x.attackAll(x.card.dmg(), 1); x.statusAll('vulnerable', x.card.v('vuln')); }
     },
     twinStrike: {
-      name: '双重打击', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '🗡️',
+      name: '双重魔弹', cost: 1, type: 'attack', target: 'enemy', rarity: 'common', art: '✨',
       damage: 5, upDamage: 7, times: 2,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害 <b>2</b> 次。'; },
       play: function (x) { x.attack(x.target, x.card.dmg(), x.card.v('times')); }
     },
     swordBoomerang: {
-      name: '回旋之刃', cost: 1, type: 'attack', target: 'random', rarity: 'common', art: '🌀',
+      name: '回旋魔刃', cost: 1, type: 'attack', target: 'random', rarity: 'common', art: '🌀',
       damage: 3, upDamage: 4, times: 3,
       text: function (c) { return '对<b>随机</b>敌人造成 <b>' + c.dmg() + '</b> 点伤害 <b>3</b> 次。'; },
       play: function (x) { x.attackRandom(x.card.dmg(), x.card.v('times')); }
     },
     bloodletting: {
-      name: '放血', cost: 0, type: 'skill', target: 'none', rarity: 'common', art: '🩸',
+      name: '魔力透支', cost: 0, type: 'skill', target: 'none', rarity: 'common', art: '💜',
       loseHp: 3, energy: 2, upEnergy: 3,
       text: function (c) { return '失去 <b>3</b> 点生命。获得 <b>' + c.v('energy') + '</b> 点能量。'; },
       play: function (x) { x.loseHp(3); x.energy(x.card.v('energy')); }
     },
     dropkick: {
-      name: '飞踢', cost: 1, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '🦵',
+      name: '扫帚飞踢', cost: 1, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '🧹',
       damage: 5, upDamage: 8,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。若目标处于易伤，获得 <b>1</b> 点能量并抽 <b>1</b> 张牌。'; },
       play: function (x) {
@@ -161,16 +161,16 @@
       }
     },
     heavyBlade: {
-      name: '重刃', cost: 2, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '🪓',
+      name: '重压魔弹', cost: 2, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '🪄',
       damage: 14, strMult: 3, upStrMult: 5,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。你的<b>力量</b>效果在此牌上生效 <b>' + c.v('strMult') + '</b> 次。'; },
       play: function (x) { x.attack(x.target, x.card.dmg(), 1, { strMult: x.card.v('strMult') }); }
     },
     perfectedStrike: {
-      name: '完美打击', cost: 2, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '✨',
+      name: '完美魔弹', cost: 2, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '💫',
       damage: 6, perCard: 2, upPerCard: 3, key: '打击',
       text: function (c) {
-        return '造成 <b>' + c.dmg() + '</b> 点伤害。牌组中每有一张名称含「打击」或「斩击」的牌，额外造成 <b>' + c.v('perCard') + '</b> 点伤害。';
+        return '造成 <b>' + c.dmg() + '</b> 点伤害。牌组中每有一张名称含「魔弹」的牌，额外造成 <b>' + c.v('perCard') + '</b> 点伤害。';
       },
       play: function (x) {
         var n = x.deckCount(function (id) { return id === 'strike' || id === 'twinStrike' || id === 'perfectedStrike'; });
@@ -178,7 +178,7 @@
       }
     },
     whirlwind: {
-      name: '旋风斩', cost: 'X', type: 'attack', target: 'all', rarity: 'uncommon', art: '🌪️',
+      name: '旋风咒', cost: 'X', type: 'attack', target: 'all', rarity: 'uncommon', art: '🌪️',
       damage: 5, upDamage: 8, xcost: true,
       text: function (c) { return '消耗所有能量。每消耗 1 点能量，对<b>所有</b>敌人造成 <b>' + c.dmg() + '</b> 点伤害。'; },
       play: function (x) {
@@ -188,25 +188,25 @@
 
     /* --- 罕见 --- */
     inflame: {
-      name: '炽焰', cost: 1, type: 'power', target: 'none', rarity: 'uncommon', art: '🔥',
+      name: '魔力燃烧', cost: 1, type: 'power', target: 'none', rarity: 'uncommon', art: '🔥',
       strength: 2, upStrength: 3,
       text: function (c) { return '获得 <b>' + c.v('strength') + '</b> 点力量。'; },
       play: function (x) { x.status('player', 'strength', x.card.v('strength')); }
     },
     metallicize: {
-      name: '金属化', cost: 1, type: 'power', target: 'none', rarity: 'uncommon', art: '⚙️',
+      name: '常驻结界', cost: 1, type: 'power', target: 'none', rarity: 'uncommon', art: '🔮',
       metallicize: 3, upMetallicize: 4,
       text: function (c) { return '每回合结束时获得 <b>' + c.v('metallicize') + '</b> 点格挡。'; },
       play: function (x) { x.status('player', 'metallicize', x.card.v('metallicize')); }
     },
     disarm: {
-      name: '缴械', cost: 1, type: 'skill', target: 'enemy', rarity: 'uncommon', art: '🚫',
+      name: '封魔术', cost: 1, type: 'skill', target: 'enemy', rarity: 'uncommon', art: '🚫',
       weaken: 2, upWeaken: 3, exhaust: true,
       text: function (c) { return '使目标失去 <b>' + c.v('weaken') + '</b> 点力量。<i>消耗。</i>'; },
       play: function (x) { x.reduceStatus(x.target, 'strength', x.card.v('weaken')); }
     },
     uppercut: {
-      name: '上勾拳', cost: 2, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '👊',
+      name: '升空魔弹', cost: 2, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '🪄',
       damage: 13, upDamage: 15, weak: 1, vuln: 1, upWeak: 2, upVuln: 2,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。给予 <b>' + c.v('weak') + '</b> 层虚弱与易伤。'; },
       play: function (x) {
@@ -216,7 +216,7 @@
       }
     },
     rampage: {
-      name: '狂暴', cost: 1, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '🩸',
+      name: '旅途历练', cost: 1, type: 'attack', target: 'enemy', rarity: 'uncommon', art: '📖',
       damage: 8, gain: 5, upDamage: 8, upGain: 8,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。本场战斗中此牌每被打出一次，伤害提升 <b>' + c.v('gain') + '</b>。'; },
       play: function (x) {
@@ -225,13 +225,13 @@
       }
     },
     seeingRed: {
-      name: '眼红', cost: 1, upCost: 0, type: 'skill', target: 'none', rarity: 'uncommon', art: '👁️',
+      name: '魔力涌动', cost: 1, upCost: 0, type: 'skill', target: 'none', rarity: 'uncommon', art: '👁️',
       energy: 2, exhaust: true,
       text: function () { return '获得 <b>2</b> 点能量。<i>消耗。</i>'; },
       play: function (x) { x.energy(2); }
     },
     shockwave: {
-      name: '冲击波', cost: 2, type: 'skill', target: 'all', rarity: 'uncommon', art: '🌐',
+      name: '魔力震波', cost: 2, type: 'skill', target: 'all', rarity: 'uncommon', art: '🌐',
       weak: 3, vuln: 3, upWeak: 5, upVuln: 5, exhaust: true,
       text: function (c) { return '给予<b>所有</b>敌人 <b>' + c.v('weak') + '</b> 层虚弱与易伤。<i>消耗。</i>'; },
       play: function (x) {
@@ -240,7 +240,7 @@
       }
     },
     secondWind: {
-      name: '第二阵风', cost: 1, type: 'skill', target: 'none', rarity: 'uncommon', art: '🍃',
+      name: '行囊整理', cost: 1, type: 'skill', target: 'none', rarity: 'uncommon', art: '🍃',
       perCard: 5, upPerCard: 7,
       text: function (c) { return '消耗手中所有非攻击牌，每消耗一张获得 <b>' + c.v('perCard') + '</b> 点格挡。'; },
       play: function (x) {
@@ -249,12 +249,12 @@
       }
     },
     entrench: {
-      name: '掘壕', cost: 2, upCost: 1, type: 'skill', target: 'none', rarity: 'uncommon', art: '🚧',
+      name: '结界加固', cost: 2, upCost: 1, type: 'skill', target: 'none', rarity: 'uncommon', art: '🛡️',
       text: function () { return '使你的<b>格挡</b>翻倍。'; },
       play: function (x) { x.block(x.getBlock()); }
     },
     reaper: {
-      name: '收割', cost: 2, type: 'attack', target: 'all', rarity: 'rare', art: '🌾',
+      name: '生命汲取', cost: 2, type: 'attack', target: 'all', rarity: 'rare', art: '🌾',
       damage: 4, upDamage: 5, exhaust: true,
       text: function (c) { return '对<b>所有</b>敌人造成 <b>' + c.dmg() + '</b> 点伤害。回复等同于造成伤害的生命值。<i>消耗。</i>'; },
       play: function (x) {
@@ -263,42 +263,42 @@
       }
     },
     impervious: {
-      name: '固若金汤', cost: 2, type: 'skill', target: 'none', rarity: 'rare', art: '🏰',
+      name: '绝对屏障', cost: 2, type: 'skill', target: 'none', rarity: 'rare', art: '🏰',
       block: 30, upBlock: 40, exhaust: true,
       text: function (c) { return '获得 <b>' + c.blk() + '</b> 点格挡。<i>消耗。</i>'; },
       play: function (x) { x.block(x.card.blk()); }
     },
     offering: {
-      name: '献祭', cost: 0, type: 'skill', target: 'none', rarity: 'rare', art: '🕯️',
+      name: '魔力献祭', cost: 0, type: 'skill', target: 'none', rarity: 'rare', art: '🕯️',
       loseHp: 6, energy: 2, draw: 3, upDraw: 5, exhaust: true,
       text: function (c) { return '失去 <b>6</b> 点生命。获得 <b>2</b> 点能量。抽 <b>' + c.v('draw') + '</b> 张牌。<i>消耗。</i>'; },
       play: function (x) { x.loseHp(6); x.energy(2); x.draw(x.card.v('draw')); }
     },
     bludgeon: {
-      name: '巨力挥舞', cost: 3, type: 'attack', target: 'enemy', rarity: 'rare', art: '🔱',
+      name: '陨星一击', cost: 3, type: 'attack', target: 'enemy', rarity: 'rare', art: '☄️',
       damage: 32, upDamage: 42,
       text: function (c) { return '造成 <b>' + c.dmg() + '</b> 点伤害。'; },
       play: function (x) { x.attack(x.target, x.card.dmg(), 1); }
     },
     doubleTap: {
-      name: '连击准备', cost: 1, type: 'skill', target: 'none', rarity: 'rare', art: '🃏',
+      name: '法术连锁', cost: 1, type: 'skill', target: 'none', rarity: 'rare', art: '🃏',
       doubleCount: 1, upDoubleCount: 2,
       text: function (c) { return '本回合内接下来的 <b>' + c.v('doubleCount') + '</b> 张攻击牌将被打出两次。'; },
       play: function (x) { x.addPlayTwice(x.card.v('doubleCount')); }
     },
     limitBreak: {
-      name: '破限', cost: 1, type: 'skill', target: 'none', rarity: 'rare', art: '♾️',
+      name: '魔力超频', cost: 1, type: 'skill', target: 'none', rarity: 'rare', art: '♾️',
       exhaust: true, upExhaust: false,
       text: function (c) { return '使你的<b>力量</b>翻倍。' + (c.upgraded ? '' : '<i>消耗。</i>'); },
       play: function (x) { x.doubleStatus('strength'); }
     },
     darkEmbrace: {
-      name: '黑暗拥抱', cost: 2, upCost: 1, type: 'power', target: 'none', rarity: 'uncommon', art: '🌑',
+      name: '深渊低语', cost: 2, upCost: 1, type: 'power', target: 'none', rarity: 'uncommon', art: '🌑',
       text: function () { return '每当一张牌被<b>消耗</b>时，抽 <b>1</b> 张牌。'; },
       play: function (x) { x.setFlag('darkEmbrace', true); }
     },
     barricade: {
-      name: '壁垒', cost: 3, upCost: 2, type: 'power', target: 'none', rarity: 'rare', art: '🧱',
+      name: '不灭结界', cost: 3, upCost: 2, type: 'power', target: 'none', rarity: 'rare', art: '🧱',
       text: function () { return '你的<b>格挡</b>不再在回合开始时消失。'; },
       play: function (x) { x.setFlag('barricade', true); }
     }
