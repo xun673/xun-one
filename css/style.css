@@ -70,7 +70,10 @@ button.gold { background: linear-gradient(180deg, #6b5423, #3b2c12); border-colo
   width: 150px; height: 14px; border-radius: 7px;
   background: #2a2130; border: 1px solid var(--line); overflow: hidden; position: relative;
 }
-.hpbar .fill { height: 100%; background: linear-gradient(90deg, #8e2b2b, #d14848); transition: width .35s; }
+.hpbar .ghost, .hpbar .fill { position: absolute; left: 0; top: 0; height: 100%; }
+/* 浅色残影层：变化更慢，露出"掉血过程" */
+.hpbar .ghost { background: linear-gradient(90deg, #f6dcdc, #ffffff); opacity: .8; transition: width .55s ease-out .12s; }
+.hpbar .fill { background: linear-gradient(90deg, #8e2b2b, #d14848); transition: width .28s ease-out; }
 .hpbar .txt {
   position: absolute; inset: 0; text-align: center; line-height: 12px;
   font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000;
@@ -300,15 +303,6 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
   100% { transform: translate(-50%, -78px) scale(1); opacity: 0; }
 }
 
-/* ---------- 日志 ---------- */
-#log {
-  position: absolute; right: 12px; bottom: 12px; width: 250px; max-height: 150px;
-  overflow: hidden; font-size: 11px; color: var(--dim);
-  background: rgba(10, 8, 15, .6); border: 1px solid var(--line);
-  border-radius: 8px; padding: 8px; text-align: left; line-height: 1.5;
-}
-#log div { margin-bottom: 2px; }
-
 .tag {
   font-size: 11px; padding: 2px 8px; border-radius: 10px;
   background: #2a2238; border: 1px solid var(--line);
@@ -320,3 +314,118 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #3a3049; border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 战斗特效：攻击弹道 / 命中 / 受击 ---------- */
+/* 玩家受击时的屏幕红色晕影 */
+#fx-layer {
+  position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 700;
+  background: radial-gradient(ellipse at center, rgba(190, 20, 20, 0) 42%, rgba(190, 20, 20, .6) 100%);
+}
+#fx-layer.hurt { animation: vignettePulse .5s ease-out; }
+@keyframes vignettePulse { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 魔弹弹道 */
+.cast-orb {
+  position: fixed; z-index: 880; pointer-events: none;
+  width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff, #d9b6ff 45%, rgba(168, 110, 224, .15) 70%);
+  box-shadow: 0 0 22px 6px rgba(168, 110, 224, .75);
+  transition: transform .2s cubic-bezier(.3, .8, .4, 1), opacity .2s;
+}
+
+/* 命中冲击环 */
+.impact-ring {
+  position: fixed; z-index: 870; pointer-events: none;
+  width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%;
+  border: 4px solid rgba(255, 120, 120, .95);
+  box-shadow: 0 0 26px rgba(255, 90, 90, .8), inset 0 0 22px rgba(255, 140, 140, .6);
+  animation: ringOut .45s ease-out forwards;
+}
+.impact-ring.shield {
+  border-color: rgba(120, 200, 255, .95);
+  box-shadow: 0 0 26px rgba(90, 180, 255, .75), inset 0 0 22px rgba(140, 210, 255, .5);
+}
+@keyframes ringOut { 0% { transform: scale(.25); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+
+/* 命中火花闪光 */
+.spark {
+  position: fixed; z-index: 875; pointer-events: none;
+  width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .95), rgba(255, 190, 120, .55) 45%, rgba(255, 120, 60, 0) 72%);
+  animation: sparkPop .38s ease-out forwards;
+}
+@keyframes sparkPop {
+  0% { transform: scale(.4); opacity: .95; }
+  60% { transform: scale(1.15); opacity: .7; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+
+/* 受击：模型本体红光闪烁（敌人立绘） */
+.sprite.hit-flash { animation: spriteHitFlash .32s; }
+@keyframes spriteHitFlash {
+  0% {
+    background: radial-gradient(circle at 50% 35%, #ffb0b0, #e02020);
+    box-shadow: 0 0 36px rgba(255, 60, 60, .95), inset 0 0 26px rgba(255, 150, 150, .95);
+    transform: scale(1.06);
+  }
+  40% {
+    background: radial-gradient(circle at 50% 35%, #ff7a7a, #a01212);
+    box-shadow: 0 0 22px rgba(255, 60, 60, .7), inset 0 0 16px rgba(255, 130, 130, .7);
+    transform: scale(1.02);
+  }
+  100% {
+    background: radial-gradient(circle at 50% 35%, #3a2f4a, #1b1526);
+    box-shadow: none;
+    transform: scale(1);
+  }
+}
+/* 受击：玩家立绘红光闪烁 */
+.hero-img.hit-flash, .hero-portrait svg.hit-flash { animation: heroHitFlash .32s; }
+@keyframes heroHitFlash {
+  0% { filter: brightness(2.8) drop-shadow(0 0 26px rgba(255, 50, 50, .95)) drop-shadow(0 0 60px rgba(255, 0, 0, .55)); }
+  45% { filter: brightness(1.7) drop-shadow(0 0 18px rgba(255, 50, 50, .75)); }
+  100% { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .6)); }
+}
+
+/* 受击者强抖动 */
+.shake-hard { animation: shakeHard .36s; }
+@keyframes shakeHard {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-11px, 3px) rotate(-3deg); }
+  35% { transform: translate(10px, -3px) rotate(3deg); }
+  55% { transform: translate(-7px, 2px) rotate(-2deg); }
+  78% { transform: translate(5px, -1px) rotate(1deg); }
+}
+
+/* 屏幕震动（普通 / 重击） */
+.shake-screen { animation: shakeScreen .3s; }
+@keyframes shakeScreen {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-5px, 2px); }
+  50% { transform: translate(4px, -2px); }
+  75% { transform: translate(-3px, 1px); }
+}
+.shake-screen-hard { animation: shakeScreenHard .38s; }
+@keyframes shakeScreenHard {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-10px, 4px); }
+  45% { transform: translate(9px, -4px); }
+  70% { transform: translate(-6px, 2px); }
+  88% { transform: translate(3px, -1px); }
+}
+
+/* 伤害/格挡/治疗数字 */
+.float-num.dmg { color: #ff6b6b; }
+.float-num.crit { color: #ffd166; font-size: 46px; text-shadow: 0 0 18px rgba(255, 180, 60, .9), 0 2px 6px #000; }
+.float-num.block-num { color: #8fd3ff; }
+.float-num.heal-num { color: #7ee787; }
+
+/* 出牌飞向目标的残影 */
+.card-fly {
+  position: fixed; z-index: 890; pointer-events: none;
+  width: 132px; height: 186px; margin: -93px 0 0 -66px; border-radius: 10px;
+  background: linear-gradient(170deg, rgba(140, 110, 200, .95), rgba(40, 30, 60, .85));
+  border: 2px solid rgba(217, 180, 92, .9);
+  box-shadow: 0 0 26px rgba(168, 110, 224, .65);
+  transition: transform .3s cubic-bezier(.3, .85, .35, 1), opacity .3s;
+}

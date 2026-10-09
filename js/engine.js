@@ -237,8 +237,9 @@
       }
     }
 
-    function pushFx(kind, targetId, amount) {
-      g.fx.push({ kind: kind, target: targetId, amount: amount });
+    // source 用于播放弹道（谁打谁）
+    function pushFx(kind, targetId, amount, source) {
+      g.fx.push({ kind: kind, target: targetId, amount: amount, source: source });
     }
 
     function attackResolver(attackerRef, times, targetGetter, baseAmount, opts) {
@@ -252,6 +253,7 @@
           if (target === 'player') break;
           target = alive[0];
         }
+        pushFx('cast', targetIdOf(target), 0, targetIdOf(attackerRef));
         var amt = computeAttackDamage(attackerRef, target, baseAmount, opts);
         dealt += applyDamageToEntity(target, amt, true);
         // 荆棘反弹
@@ -341,6 +343,7 @@
             for (var i = 0; i < list.length; i++) {
               var target = list[i];
               if (!target.alive) continue;
+              pushFx('cast', targetIdOf(target), 0, 'player');
               var amt = computeAttackDamage('player', target, amount, opts);
               total += applyDamageToEntity(target, amt, true);
               if (statusOf(target).thorns > 0) directHpLoss('player', statusOf(target).thorns);
@@ -897,8 +900,17 @@
       g.pending = { type: 'viewDeck', title: '你的牌组（' + g.player.deck.length + ' 张）', cards: g.player.deck.slice(), cb: null };
     };
 
+    // 事件面板若已做出选择，选牌框关闭后应允许继续
+    function markEventDone() {
+      if (g.overlay && g.overlay.type === 'event' &&
+        g.overlay.result !== undefined && g.overlay.result !== null) {
+        g.overlay.done = true;
+      }
+    }
+
     g.closePending = function () {
       g.pending = null;
+      markEventDone();
     };
 
     g.choosePendingCard = function (card) {
@@ -907,7 +919,9 @@
       g.pending = null;
       if (!p.cb) return;
       p.cb(card);
-      if (!p.keepOverlay && !g.overlay) g.screen = 'map';
+      if (p.keepOverlay) return;
+      if (g.overlay && g.overlay.type === 'event') markEventDone();
+      else if (!g.overlay) g.screen = 'map';
     };
 
     return g;

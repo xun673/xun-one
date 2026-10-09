@@ -198,6 +198,42 @@ ok('所有事件的全部分支可执行', () => {
   });
 });
 
+console.log('\n[8b] 事件后续流程');
+ok('流浪铁匠：选牌完成 / 取消选牌 / 婉拒 都能继续（不卡死）', function () {
+  var ev = STS.EVENTS.filter(function (e) { return e.id === 'wanderingSmith'; })[0];
+  assert(ev, '未找到流浪铁匠事件');
+
+  // 1) 支付升级并选择卡牌
+  var g1 = STS.createGame('smith-1');
+  g1.newRun();
+  g1.player.gold = 100;
+  g1.overlay = { type: 'event', data: ev, result: null, done: false };
+  g1.chooseEventOption(0);
+  assert(g1.pending, '未弹出选牌窗口');
+  var upBefore = g1.player.deck.filter(function (c) { return c.upgraded; }).length;
+  g1.choosePendingCard(g1.pending.cards[0]);
+  assert(g1.player.deck.filter(function (c) { return c.upgraded; }).length === upBefore + 1, '卡牌未升级');
+  assert(g1.overlay && g1.overlay.done === true, '选牌后事件未标记完成（界面会卡死）');
+
+  // 2) 弹出选牌后取消
+  var g2 = STS.createGame('smith-2');
+  g2.newRun();
+  g2.player.gold = 100;
+  g2.overlay = { type: 'event', data: ev, result: null, done: false };
+  g2.chooseEventOption(0);
+  g2.closePending();
+  assert(g2.overlay && g2.overlay.done === true, '取消选牌后事件未标记完成');
+
+  // 3) 婉拒（回血）
+  var g3 = STS.createGame('smith-3');
+  g3.newRun();
+  g3.player.hp = 40;
+  g3.overlay = { type: 'event', data: ev, result: null, done: false };
+  g3.chooseEventOption(1);
+  assert(g3.player.hp > 40, '婉拒未回血');
+  assert(g3.overlay && g3.overlay.done === true, '婉拒后事件未标记完成');
+});
+
 console.log('\n[9] 全流程自动模拟（随机 AI）');
 function autoRun(seed) {
   const g = STS.createGame('auto-' + seed);

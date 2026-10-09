@@ -183,6 +183,27 @@ step('休息点/宝箱/商店/事件界面', function () {
   });
 });
 
+step('流浪铁匠事件：选择后出现继续按钮（不卡死）', function () {
+  var g = STS.getGame();
+  var ev = STS.EVENTS.filter(function (e) { return e.id === 'wanderingSmith'; })[0];
+  assert(ev, '未找到流浪铁匠事件');
+  g.player.gold = 100;
+  g.overlay = { type: 'event', data: ev, result: null, done: false };
+  STS.UI.render();
+  assert(appEl.innerHTML.indexOf('data-act="eventoption"') >= 0, '未显示事件选项');
+
+  g.chooseEventOption(0);
+  STS.UI.render();
+  assert(appEl.innerHTML.indexOf('data-act="pick"') >= 0, '未弹出选牌窗口');
+
+  g.choosePendingCard(g.pending.cards[0]);
+  STS.UI.render();
+  assert(appEl.innerHTML.indexOf('data-act="closeevent"') >= 0, '选牌后未出现继续按钮');
+  g.closeEvent();
+  STS.UI.render();
+  valid('事件结束');
+});
+
 step('牌组查看与锻造选牌弹窗', function () {
   var g = STS.getGame();
   g.viewDeck();

@@ -81,6 +81,38 @@
     return '<div class="intent" title="' + esc(it.name) + '">' + icon + ' <b>' + txt + '</b></div>';
   }
 
+  // 血条：ghost(浅色残影，慢) + fill(红色，快)，render 后由 animateBars 触发过渡
+  function hpBar(id, hp, maxHp, cls, label) {
+    var pct = Math.max(0, Math.round(hp / maxHp * 100));
+    return '<div class="hpbar ' + (cls || '') + '" data-bar="' + id + '">' +
+      '<div class="ghost" data-pct="' + pct + '"></div>' +
+      '<div class="fill" data-pct="' + pct + '"></div>' +
+      '<div class="txt">' + (label || (hp + ' / ' + maxHp)) + '</div></div>';
+  }
+
+  var lastPct = {};
+  function animateBars() {
+    var bars = document.querySelectorAll('.hpbar[data-bar]');
+    for (var i = 0; i < bars.length; i++) {
+      var bar = bars[i];
+      var id = bar.getAttribute('data-bar');
+      var layers = bar.querySelectorAll('[data-pct]');
+      if (!layers.length) continue;
+      var pct = parseFloat(layers[0].getAttribute('data-pct'));
+      var prev = lastPct[id];
+      for (var j = 0; j < layers.length; j++) {
+        if (prev === undefined) {
+          layers[j].style.width = pct + '%';
+        } else {
+          layers[j].style.width = prev + '%';
+          void bar.offsetWidth;          // 强制回流，让宽度变化产生过渡动画
+          layers[j].style.width = pct + '%';
+        }
+      }
+      lastPct[id] = pct;
+    }
+  }
+
   function restHealAmount() {
     var bonus = 0;
     game.player.relics.forEach(function (id) {
@@ -103,8 +135,9 @@
     }
     var html = renderTopbar() +
       (game.screen === 'combat' ? renderCombat() : renderMap()) +
-      renderLog() + renderOverlay() + renderPending();
+      renderOverlay() + renderPending();
     appEl.innerHTML = html;
+    animateBars();
     processFX();
     if (game.screen !== 'combat') autoScrollMap();
   };
@@ -141,7 +174,6 @@
 
   function renderTopbar() {
     var p = game.player;
-    var pct = Math.max(0, Math.round(p.hp / p.maxHp * 100));
     var relics = p.relics.map(function (id) {
       var r = RELICS[id];
       return '<span class="relic-chip" title="' + esc(r.name + '：' + r.desc) + '">' + r.art + '</span>';
@@ -150,8 +182,7 @@
     var rowInfo = game.currentRow >= 0 ? ' · 第 ' + (game.currentRow + 1) + ' 层' : '';
     return '<div id="topbar">' +
       '<div class="stat"><span class="icon">❤️</span>' +
-      '<div class="hpbar"><div class="fill" style="width:' + pct + '%"></div>' +
-      '<div class="txt">' + p.hp + ' / ' + p.maxHp + '</div></div></div>' +
+      hpBar('topbar', p.hp, p.maxHp) + '</div>' +
       '<div class="stat"><span class="icon">🪙</span><b>' + p.gold + '</b></div>' +
       '<div class="relic-strip">' + relics + '</div>' +
       '<div class="spacer"></div>' +
@@ -210,20 +241,17 @@
     var c = game.combat;
     var alive = c.enemies.filter(function (e) { return e.alive; });
     var enemies = alive.map(function (e, idx) {
-      var pct = Math.max(0, Math.round(e.hp / e.maxHp * 100));
       return '<div class="enemy targetable" id="' + e.uid + '" data-act="enemy" data-index="' + idx + '">' +
         '<div class="sprite">' + e.art + '</div>' +
         '<div class="enemy-info">' +
         intentHtml(e) +
-        '<div class="hpbar"><div class="fill" style="width:' + pct + '%"></div>' +
-        '<div class="txt">' + e.name + ' ' + e.hp + '/' + e.maxHp + '</div></div>' +
+        hpBar(e.uid, e.hp, e.maxHp, '', e.name + ' ' + e.hp + '/' + e.maxHp) +
         '<div class="status-row">' + statusChips(e.status) + '</div>' +
         '</div></div>';
     }).join('');
 
     var pb = c.player;
     var p = game.player;
-    var hpPct = Math.max(0, Math.round(p.hp / p.maxHp * 100));
     var overlap = handOverlap(c.hand.length);
     var hand = c.hand.map(function (card, i) {
       return cardHtml(card, {
@@ -238,8 +266,7 @@
       '<div class="combat-main">' +
       '<div class="player-panel">' +
       heroPortraitHtml() +
-      '<div class="hpbar hero-hp"><div class="fill" style="width:' + hpPct + '%"></div>' +
-      '<div class="txt">' + p.hp + ' / ' + p.maxHp + '</div></div>' +
+      hpBar('player', p.hp, p.maxHp, 'hero-hp') +
       '<div class="hero-block" id="player">🛡 格挡 <b>' + pb.block + '</b></div>' +
       '<div class="status-row hero-status">' + statusChips(pb.status) + '</div>' +
       '</div>' +
@@ -314,11 +341,6 @@
     if (!el) return;
     var y = 60 + Math.max(0, game.currentRow) * 96 - 300;
     el.scrollTop = Math.max(0, y);
-  }
-
-  function renderLog() {
-    var lines = game.log.slice(-8).map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('');
-    return '<div id="log">' + lines + '</div>';
   }
 
   /* ---------------- 覆盖层 ---------------- */
@@ -422,8 +444,9 @@
 
   function renderEvent(o) {
     var ev = o.data;
+    var chosen = o.result !== null && o.result !== undefined;
     var body;
-    if (o.result === null || o.result === undefined) {
+    if (!chosen) {
       body = ev.options.map(function (opt, i) {
         var enabled = !opt.enabled || opt.enabled(game);
         return '<button class="primary" data-act="eventoption" data-index="' + i + '"' + (enabled ? '' : ' disabled') +
@@ -438,7 +461,7 @@
       '<div class="muted" style="max-width:520px;line-height:1.8">' + esc(ev.text) + '</div>' +
       '<div class="divider"></div>' +
       '<div class="choice-col" style="align-items:center">' + body + '</div>' +
-      (o.done ? '<div class="divider"></div><button class="gold" data-act="closeevent">继续</button>' : '') +
+      (chosen ? '<div class="divider"></div><button class="gold" data-act="closeevent">继续</button>' : '') +
       '</div></div>';
   }
 
@@ -466,28 +489,144 @@
   }
 
   /* ---------------- 特效 ---------------- */
+  function raf(fn) {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn);
+    else setTimeout(fn, 16);
+  }
+
+  function addTempEl(cls, left, top, life) {
+    var el = document.createElement('div');
+    el.className = cls;
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+    document.body.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, life);
+    return el;
+  }
+
+  function centerOf(el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, w: r.width, h: r.height };
+  }
+
+  // 特效锚点：取角色"模型"本身（敌人立绘 / 玩家立绘），而非整张卡片的中心
+  function fxAnchor(el, id) {
+    if (id === 'player') {
+      var hero = document.querySelector('.hero-img') || document.querySelector('.hero-portrait svg');
+      if (hero) return hero;
+      return el;
+    }
+    if (el && el.querySelector) {
+      var sp = el.querySelector('.sprite');
+      if (sp) return sp;
+    }
+    return el;
+  }
+
+  function screenShake(strong) {
+    if (!appEl) return;
+    appEl.classList.remove('shake-screen', 'shake-screen-hard');
+    void appEl.offsetWidth;
+    appEl.classList.add(strong ? 'shake-screen-hard' : 'shake-screen');
+    setTimeout(function () { appEl.classList.remove('shake-screen', 'shake-screen-hard'); }, strong ? 380 : 300);
+  }
+
+  function hurtVignette() {
+    var v = document.getElementById('fx-layer');
+    if (!v) return;
+    v.classList.remove('hurt');
+    void v.offsetWidth;
+    v.classList.add('hurt');
+  }
+
+  // 弹道：从攻击方模型中心飞向被攻击方模型中心
+  function playCast(f) {
+    var from = fxAnchor(document.getElementById(f.source || 'player'), f.source || 'player');
+    var to = fxAnchor(document.getElementById(f.target), f.target);
+    if (!from || !to) return;
+    var a = centerOf(from), b = centerOf(to);
+    var orb = addTempEl('cast-orb', a.x, a.y, 300);
+    raf(function () {
+      orb.style.transform = 'translate(' + (b.x - a.x) + 'px,' + (b.y - a.y) + 'px) scale(.55)';
+      orb.style.opacity = '.85';
+    });
+  }
+
+  // 命中反馈：飘字 + 冲击环 + 受击闪红 + 抖动（+ 玩家受击时的屏幕红晕）
+  function playImpact(f) {
+    var el = document.getElementById(f.target);
+    if (!el) return;
+    var anchor = fxAnchor(el, f.target);
+    var c = centerOf(anchor);
+    var cls = 'float-num';
+    if (f.kind === 'damage') cls += f.amount >= 15 ? ' crit' : ' dmg';
+    else if (f.kind === 'block') cls += ' block-num';
+    else cls += ' heal-num';
+
+    var num = document.createElement('div');
+    num.className = cls;
+    num.textContent = (f.kind === 'damage' ? '-' : f.kind === 'heal' ? '+' : '⛨') + f.amount;
+    num.style.left = c.x + 'px';
+    num.style.top = (c.top + 8) + 'px';
+    document.body.appendChild(num);
+    setTimeout(function () { if (num.parentNode) num.parentNode.removeChild(num); }, 1000);
+
+    if (f.kind === 'damage') {
+      addTempEl('impact-ring', c.x, c.y, 460);
+      addTempEl('spark', c.x, c.y, 400);
+      // 模型本体红光闪烁
+      anchor.classList.remove('hit-flash');
+      void anchor.offsetWidth;
+      anchor.classList.add('hit-flash');
+      setTimeout(function () { anchor.classList.remove('hit-flash'); }, 320);
+      // 模型本体抖动
+      anchor.classList.add('shake-hard');
+      setTimeout(function () { anchor.classList.remove('shake-hard'); }, 360);
+      if (f.target === 'player') {
+        hurtVignette();
+        screenShake(f.amount >= 12);
+      } else {
+        screenShake(false);
+      }
+    } else if (f.kind === 'block') {
+      addTempEl('impact-ring shield', c.x, c.y, 420);
+    }
+  }
+
   function processFX() {
     if (!game) return;
     var items = game.fx;
     if (!items.length) return;
     game.fx = [];
     items.forEach(function (f) {
-      var el = document.getElementById(f.target);
-      if (!el) return;
-      var rect = el.getBoundingClientRect();
-      var num = document.createElement('div');
-      num.className = 'float-num';
-      num.textContent = (f.kind === 'damage' ? '-' : f.kind === 'heal' ? '+' : '⛨') + f.amount;
-      num.style.color = f.kind === 'damage' ? '#ff6b6b' : f.kind === 'heal' ? '#7ee787' : '#8fd3ff';
-      num.style.left = (rect.left + rect.width / 2) + 'px';
-      num.style.top = (rect.top + 10) + 'px';
-      document.body.appendChild(num);
-      setTimeout(function () { if (num.parentNode) num.parentNode.removeChild(num); }, 1000);
-      if (f.kind === 'damage') {
-        el.classList.add('shake');
-        setTimeout(function () { el.classList.remove('shake'); }, 340);
+      if (f.kind === 'cast') {
+        playCast(f);
+        return;
       }
+      // 命中特效略延迟，与弹道到达时间对齐
+      setTimeout(function () { playImpact(f); }, f.kind === 'damage' || f.kind === 'block' ? 150 : 0);
     });
+  }
+
+  // 出牌时卡牌飞向目标的残影
+  function flyCard(fromRect, targetEl) {
+    if (!fromRect) return;
+    var ghost = document.createElement('div');
+    ghost.className = 'card-fly';
+    ghost.style.left = (fromRect.left + fromRect.width / 2) + 'px';
+    ghost.style.top = (fromRect.top + fromRect.height / 2) + 'px';
+    document.body.appendChild(ghost);
+    var tx = 0, ty = -90;
+    if (targetEl) {
+      var c = centerOf(targetEl);
+      tx = c.x - (fromRect.left + fromRect.width / 2);
+      ty = c.y - (fromRect.top + fromRect.height / 2);
+    }
+    raf(function () {
+      ghost.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(.45) rotate(8deg)';
+      ghost.style.opacity = '0';
+    });
+    setTimeout(function () { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); }, 340);
   }
 
   /* ---------------- 交互 ---------------- */
@@ -614,7 +753,19 @@
       return;
     }
     UI.selectedIndex = -1;
-    if (game.playCard(handIndex, targetIndex || 0)) rerender();
+    // 记录出牌前的位置（用于飞卡残影）
+    var cardEl = document.querySelector('.card[data-index="' + handIndex + '"]');
+    var fromRect = cardEl ? cardEl.getBoundingClientRect() : null;
+    var targetEl = null;
+    if (card.target() === 'enemy') {
+      var alive = game.combat.enemies.filter(function (e) { return e.alive; });
+      var tIdx = Math.min(targetIndex || 0, alive.length - 1);
+      if (alive[tIdx]) targetEl = document.getElementById(alive[tIdx].uid);
+    }
+    if (game.playCard(handIndex, targetIndex || 0)) {
+      rerender();
+      flyCard(fromRect, targetEl);
+    }
   }
 
   /* ---------------- 拖拽出牌 ---------------- */
