@@ -171,7 +171,9 @@
     return Math.min(overlap, CARD_W - MIN_VISIBLE);
   }
 
-  /* ---------------- 角色立绘：伊蕾娜（风格化手绘，非官方素材） ---------------- */
+  /* ---------------- 角色立绘：伊蕾娜 ----------------
+     主立绘为 assets/elaina_cutout.png（参考图抠图：人物 + 扫帚，透明背景）；
+     此 SVG 仅在图片加载失败时兜底（如离线且资源缺失）。 */
   var HERO_SVG =
     '<svg viewBox="0 0 200 240" xmlns="http://www.w3.org/2000/svg">' +
     '<ellipse cx="100" cy="224" rx="72" ry="14" fill="rgba(168,110,224,.20)"/>' +
@@ -193,6 +195,15 @@
     '<circle cx="100" cy="46" r="7" fill="#a86ee0" stroke="#f0dcff" stroke-width="2"/>' +
     '<path d="M100 39 L100 53 M93 46 L107 46" stroke="#f0dcff" stroke-width="1.6"/>' +
     '</svg>';
+  STS.HERO_SVG = HERO_SVG; // 立绘图片加载失败时的兜底
+
+  function heroPortraitHtml() {
+    return '<div class="hero-portrait">' +
+      '<img class="hero-img" src="assets/elaina_cutout.png" alt="伊蕾娜"' +
+      ' onerror="this.outerHTML=STS.HERO_SVG">' +
+      '<div class="hero-name">伊蕾娜</div></div>';
+  }
+  STS.HERO_SVG = HERO_SVG; // 图片加载失败时的兜底立绘
 
   /* ---------------- 战斗界面 ---------------- */
   function renderCombat() {
@@ -226,7 +237,7 @@
     return '<div id="combat">' +
       '<div class="combat-main">' +
       '<div class="player-panel">' +
-      '<div class="hero-portrait">' + HERO_SVG + '<div class="hero-name">伊蕾娜</div></div>' +
+      heroPortraitHtml() +
       '<div class="hpbar hero-hp"><div class="fill" style="width:' + hpPct + '%"></div>' +
       '<div class="txt">' + p.hp + ' / ' + p.maxHp + '</div></div>' +
       '<div class="hero-block" id="player">🛡 格挡 <b>' + pb.block + '</b></div>' +
