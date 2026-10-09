@@ -48,6 +48,7 @@
       screen: 'title',
       overlay: null,
       pending: null,
+      relicView: null,
       log: [],
       fx: [],
       victory: false,

@@ -153,6 +153,19 @@ step('精英奖励（含遗物）界面', function () {
   assert(appEl.innerHTML.indexOf('data-act="rewardrelic"') >= 0, '精英未掉落遗物');
 });
 
+step('点击遗物可查看效果弹窗', function () {
+  var g = STS.getGame();
+  assert(g.player.relics.length > 0, '玩家无遗物，无法测试');
+  g.relicView = g.player.relics[0];
+  STS.UI.render();
+  var html = appEl.innerHTML;
+  assert(html.indexOf('data-act="closerelic"') >= 0, '未渲染遗物详情弹窗');
+  assert(html.indexOf(STS.RELICS[g.player.relics[0]].name) >= 0, '弹窗未显示遗物名称');
+  g.relicView = null;
+  STS.UI.render();
+  assert(appEl.innerHTML.indexOf('data-act="closerelic"') < 0, '关闭后弹窗未消失');
+});
+
 step('休息点/宝箱/商店/事件界面', function () {
   var g = STS.getGame();
   ['rest', 'treasure', 'shop', 'event'].forEach(function (type) {

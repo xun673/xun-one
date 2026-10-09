@@ -284,6 +284,10 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
   display: flex; align-items: center; justify-content: center; z-index: 40;
 }
 .modal { max-width: 1000px; max-height: 720px; overflow: auto; padding: 22px; text-align: center; }
+.relic-modal { max-width: 380px; }
+.relic-art { font-size: 64px; line-height: 1; margin-bottom: 8px; }
+.relic-tier { font-size: 12px; letter-spacing: 1px; }
+.relic-desc { font-size: 15px; line-height: 1.6; color: #ece6f5; padding: 0 6px; }
 .divider { height: 1px; background: var(--line); margin: 12px 0; }
 .muted { color: var(--dim); font-size: 13px; }
 .shake { animation: shake .32s; }

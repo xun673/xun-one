@@ -135,7 +135,7 @@
     }
     var html = renderTopbar() +
       (game.screen === 'combat' ? renderCombat() : renderMap()) +
-      renderOverlay() + renderPending();
+      renderOverlay() + renderPending() + renderRelicView();
     appEl.innerHTML = html;
     animateBars();
     processFX();
@@ -176,7 +176,7 @@
     var p = game.player;
     var relics = p.relics.map(function (id) {
       var r = RELICS[id];
-      return '<span class="relic-chip" title="' + esc(r.name + '：' + r.desc) + '">' + r.art + '</span>';
+      return '<span class="relic-chip" data-act="relic" data-id="' + esc(id) + '" title="' + esc(r.name + '：' + r.desc) + '">' + r.art + '</span>';
     }).join('');
     var actName = STS.ENCOUNTERS[game.act] ? STS.ENCOUNTERS[game.act].name : '';
     var rowInfo = game.currentRow >= 0 ? ' · 第 ' + (game.currentRow + 1) + ' 层' : '';
@@ -488,6 +488,26 @@
     return out;
   }
 
+  /* ---------------- 遗物详情弹窗 ---------------- */
+  function renderRelicView() {
+    var id = game.relicView;
+    if (!id) return '';
+    var r = RELICS[id];
+    if (!r) return '';
+    var tierMap = { starter: '初始', common: '普通', uncommon: '罕见', rare: '稀有', special: '特殊' };
+    var tierName = tierMap[r.rarity] || r.rarity || '特殊';
+    var tierCls = r.rarity === 'rare' ? 'rarity-rare' : (r.rarity === 'uncommon' ? 'rarity-uncommon' : 'rarity-common');
+    return '<div class="overlay"><div class="panel modal relic-modal">' +
+      '<div class="relic-art">' + r.art + '</div>' +
+      '<h2 class="title">' + esc(r.name) + '</h2>' +
+      '<div class="relic-tier ' + tierCls + '">' + tierName + '遗物</div>' +
+      '<div class="divider"></div>' +
+      '<div class="relic-desc">' + esc(r.desc) + '</div>' +
+      '<div class="divider"></div>' +
+      '<button class="gold" data-act="closerelic">关闭</button>' +
+      '</div></div>';
+  }
+
   /* ---------------- 特效 ---------------- */
   function raf(fn) {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn);
@@ -726,6 +746,14 @@
         break;
       case 'viewdeck':
         game.viewDeck();
+        rerender();
+        break;
+      case 'relic':
+        game.relicView = el.getAttribute('data-id');
+        rerender();
+        break;
+      case 'closerelic':
+        game.relicView = null;
         rerender();
         break;
       case 'pick': {
