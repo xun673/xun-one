@@ -707,6 +707,11 @@
   STS.EVENTS = EVENTS;
   STS.Card = Card;
 
+  // 读取存档后调用：把全局 uid 计数抬到已用最大值之上，避免新生成卡牌与读档卡牌 uid 冲突
+  STS.bumpUid = function (n) {
+    if (typeof n === 'number' && n >= uidCounter) uidCounter = n + 1;
+  };
+
   /* 卡池工具 */
   STS.pool = {
     byRarity: function (rarity) {

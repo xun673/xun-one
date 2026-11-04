@@ -53,6 +53,16 @@ require(path.join(DIR, 'main.js'));
 
 const STS = globalThis.STS;
 
+/* ---------- localStorage 桩（Node 环境无浏览器存储） ---------- */
+if (typeof globalThis.localStorage === 'undefined') {
+  var _ls = {};
+  globalThis.localStorage = {
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(_ls, k) ? _ls[k] : null; },
+    setItem: function (k, v) { _ls[k] = String(v); },
+    removeItem: function (k) { delete _ls[k]; }
+  };
+}
+
 var failCount = 0;
 function step(name, fn) {
   try {
@@ -165,6 +175,25 @@ step('点击遗物可查看效果弹窗', function () {
   STS.UI.render();
   assert(appEl.innerHTML.indexOf('data-act="closerelic"') < 0, '关闭后弹窗未消失');
 });
+
+step('存档与读档（继续游戏）', function () {
+  var g = STS.startRun('save-test-种子');
+  g.player.hp = 50;
+  g.player.gold = 123;
+  g.player.relics.push('vajra');
+  STS.saveGame(g);
+  assert(STS.hasSave(), '保存后应有存档');
+  var g2 = STS.loadGame();
+  assert(g2 && g2.player.hp === 50, '读档后生命未恢复');
+  assert(g2.player.gold === 123, '读档后金币未恢复');
+  assert(g2.player.relics.indexOf('vajra') >= 0, '读档后遗物未恢复');
+  assert(g2.map && g2.map.rowCount === 13, '读档后地图未恢复');
+  assert(typeof g2.player.deck[0].name === 'function', '读档后卡牌方法丢失（非 Card 实例）');
+  assert(g2.seed === 'save-test-种子', '读档后种子未恢复');
+  STS.clearSave();
+  assert(!STS.hasSave(), '清除后不应再有存档');
+});
+
 
 step('休息点/宝箱/商店/事件界面', function () {
   var g = STS.getGame();

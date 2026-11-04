@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 744" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3a33"/>
+      <stop offset=".45" stop-color="#223029"/>
+      <stop offset="1" stop-color="#131c18"/>
+    </linearGradient>
+    <radialGradient id="canopy" cx=".5" cy=".05" r=".85">
+      <stop offset="0" stop-color="#7d9c74" stop-opacity=".30"/>
+      <stop offset=".55" stop-color="#4c6b52" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#213126"/>
+      <stop offset="1" stop-color="#0c130e"/>
+    </linearGradient>
+    <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0f1a13"/>
+      <stop offset=".45" stop-color="#2a3a2b"/>
+      <stop offset="1" stop-color="#0d1611"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="744" fill="url(#sky)"/>
+  <rect width="1280" height="744" fill="url(#canopy)"/>
+
+  <!-- 远景：模糊树影 -->
+  <g fill="#1c2b20" opacity=".75">
+    <rect x="20" y="90" width="46" height="420" rx="20"/>
+    <rect x="150" y="140" width="30" height="370" rx="14"/>
+    <rect x="300" y="60" width="58" height="460" rx="26"/>
+    <rect x="470" y="160" width="26" height="350" rx="12"/>
+    <rect x="620" y="110" width="40" height="400" rx="18"/>
+    <rect x="790" y="70" width="52" height="450" rx="24"/>
+    <rect x="960" y="150" width="30" height="370" rx="14"/>
+    <rect x="1110" y="95" width="56" height="430" rx="24"/>
+    <rect x="1240" y="170" width="34" height="350" rx="16"/>
+  </g>
+
+  <!-- 中景：树干与竹枝 -->
+  <g fill="url(#trunk)">
+    <path d="M95 0 L145 0 L132 510 L108 510 Z"/>
+    <path d="M575 0 L620 0 L612 505 L584 505 Z"/>
+    <path d="M1015 0 L1075 0 L1060 510 L1028 510 Z"/>
+  </g>
+  <g stroke="#223325" stroke-width="7" fill="none" opacity=".85" stroke-linecap="round">
+    <path d="M120 130 Q235 105 330 60"/>
+    <path d="M120 210 Q250 190 355 155"/>
+    <path d="M598 95 Q700 70 800 35"/>
+    <path d="M598 175 Q710 160 810 120"/>
+    <path d="M1045 120 Q930 95 840 55"/>
+    <path d="M1045 205 Q940 185 855 150"/>
+  </g>
+  <g fill="#2b442f" opacity=".8">
+    <ellipse cx="300" cy="72" rx="46" ry="9" transform="rotate(-24 300 72)"/>
+    <ellipse cx="340" cy="163" rx="42" ry="8" transform="rotate(-18 340 163)"/>
+    <ellipse cx="778" cy="48" rx="48" ry="9" transform="rotate(-22 778 48)"/>
+    <ellipse cx="800" cy="128" rx="42" ry="8" transform="rotate(-16 800 128)"/>
+    <ellipse cx="862" cy="62" rx="44" ry="9" transform="rotate(20 862 62)"/>
+    <ellipse cx="870" cy="156" rx="40" ry="8" transform="rotate(18 870 156)"/>
+  </g>
+
+  <!-- 地面 -->
+  <path d="M0 486 Q220 462 430 490 Q660 518 880 484 Q1080 456 1280 492 L1280 744 L0 744 Z" fill="url(#ground)"/>
+  <path d="M0 486 Q220 462 430 490 Q660 518 880 484 Q1080 456 1280 492" fill="none" stroke="#3a5238" stroke-width="2" opacity=".35"/>
+
+  <!-- 草丛 -->
+  <g stroke="#2c4630" stroke-width="3" fill="none" opacity=".7" stroke-linecap="round">
+    <path d="M60 520 q-8 -22 -14 -28 M60 520 q6 -26 14 -32 M60 520 q0 -30 2 -38"/>
+    <path d="M330 512 q-8 -20 -14 -26 M330 512 q7 -24 15 -30"/>
+    <path d="M700 526 q-9 -22 -16 -28 M700 526 q6 -26 14 -32 M700 526 q1 -30 3 -36"/>
+    <path d="M980 514 q-8 -20 -14 -26 M980 514 q7 -24 15 -30"/>
+    <path d="M1190 522 q-9 -22 -16 -28 M1190 522 q6 -26 14 -32"/>
+  </g>
+
+  <!-- 萤火虫光点 -->
+  <g fill="#d8e88a">
+    <circle cx="210" cy="330" r="2.5" opacity=".75"/>
+    <circle cx="248" cy="392" r="2" opacity=".55"/>
+    <circle cx="430" cy="280" r="2" opacity=".6"/>
+    <circle cx="505" cy="360" r="2.5" opacity=".7"/>
+    <circle cx="690" cy="300" r="2" opacity=".5"/>
+    <circle cx="880" cy="350" r="2.5" opacity=".7"/>
+    <circle cx="930" cy="270" r="2" opacity=".55"/>
+    <circle cx="1130" cy="330" r="2.5" opacity=".7"/>
+    <circle cx="1170" cy="400" r="2" opacity=".5"/>
+  </g>
+</svg>

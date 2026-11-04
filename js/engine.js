@@ -16,6 +16,17 @@
   var BASE_ENERGY = 3;
   var HAND_LIMIT = 10;
 
+  /* ---------- 难度参数（集中配置，便于调整） ----------
+     第一幕保持基准值，不改动新手期与既有数值测试；
+     难度主要体现在：资源收紧、休息/Boss 回血减少、第 2/3 幕敌人逐幕增强。 */
+  var DIFFICULTY = {
+    startGold: 60,          // 原 99：开局购买力降低
+    restHealPct: 0.25,      // 原 0.30：休息回复比例
+    bossHealPct: 0.55,      // 原 1.00（回满）：击败首领后按最大生命比例回复
+    actHp: { 1: 1, 2: 1.12, 3: 1.25 },  // 敌人生命逐幕放大
+    actDmg: { 1: 0, 2: 1, 3: 2 }        // 敌人每次攻击伤害逐幕加成
+  };
+
   /* ---------- 状态效果元信息（用于 UI 显示） ---------- */
   var STATUS_META = {
     strength: { name: '力量', desc: '攻击伤害提升（永久存在于本场战斗）。', kind: 'buff', icon: '💪' },
@@ -39,7 +50,7 @@
       seed: seedStr,
       rng: rng,
       act: 1,
-      player: { hp: 80, maxHp: 80, gold: 99, deck: [], relics: [] },
+      player: { hp: 80, maxHp: 80, gold: DIFFICULTY.startGold, deck: [], relics: [] },
       combat: null,
       map: null,
       currentRow: -1,
@@ -97,7 +108,7 @@
 
     g.newRun = function () {
       g.act = 1;
-      g.player = { hp: 80, maxHp: 80, gold: 99, deck: g.startingDeck(), relics: [] };
+      g.player = { hp: 80, maxHp: 80, gold: DIFFICULTY.startGold, deck: g.startingDeck(), relics: [] };
       g.grantRelic('burningBlood');
       g.log.length = 0;
       g.enterAct(1);
@@ -119,7 +130,8 @@
     /* ---------------- 战斗初始化 ---------------- */
     function makeEnemy(id) {
       var def = ENEMIES[id];
-      var hp = util.randInt(rng, def.hp[0], def.hp[1]);
+      var hp = Math.max(1, Math.round(util.randInt(rng, def.hp[0], def.hp[1]) *
+        (DIFFICULTY.actHp[g.act] || 1)));
       var e = {
         uid: 'e' + (++makeEnemy.counter),
         id: id, def: def, name: def.name, art: def.art,
@@ -178,6 +190,8 @@
       opts = opts || {};
       var mult = opts.strMult || 1;
       var amount = base + (statusOf(attackerRef).strength || 0) * mult;
+      // 第 2/3 幕敌人每次攻击额外增伤（与意图显示的加成顺序保持一致）
+      if (attackerRef !== 'player') amount += (DIFFICULTY.actDmg[g.act] || 0);
       if (statusOf(attackerRef).weak > 0) amount = Math.floor(amount * 0.75);
       if (statusOf(targetRef).vulnerable > 0) amount = Math.floor(amount * 1.5);
       if (attackerRef === 'player' && g.combat.doubleNextDamage) {
@@ -235,12 +249,19 @@
         ref.alive = false;
         ref.block = 0;
         g.logMsg(ref.name + ' 被击败了！');
+        // 死亡特效：携带立绘与名字，供 UI 在敌人 DOM 移除后仍能播放消散动画
+        pushFx('death', targetIdOf(ref), 0, null, { art: ref.art, name: ref.name });
       }
     }
 
-    // source 用于播放弹道（谁打谁）
-    function pushFx(kind, targetId, amount, source) {
-      g.fx.push({ kind: kind, target: targetId, amount: amount, source: source });
+    // source 用于播放弹道（谁打谁）；extra 可附加立绘/名字等展示信息
+    function pushFx(kind, targetId, amount, source, extra) {
+      var fx = { kind: kind, target: targetId, amount: amount, source: source };
+      if (extra) {
+        fx.art = extra.art;
+        fx.name = extra.name;
+      }
+      g.fx.push(fx);
     }
 
     function attackResolver(attackerRef, times, targetGetter, baseAmount, opts) {
@@ -589,7 +610,7 @@
     // 敌人意图显示的实际伤害（含力量/虚弱/玩家易伤）
     g.intentDamage = function (e) {
       if (!e.intent || !e.intent.damage) return 0;
-      var amount = e.intent.damage + (e.status.strength || 0);
+      var amount = e.intent.damage + (e.status.strength || 0) + (DIFFICULTY.actDmg[g.act] || 0);
       if (e.status.weak > 0) amount = Math.floor(amount * 0.75);
       if (g.combat && g.combat.player.status.vulnerable > 0) amount = Math.floor(amount * 1.5);
       g.player.relics.forEach(function (id) {
@@ -695,8 +716,11 @@
           g.victory = true;
           g.screen = 'victory';
         } else {
-          // 进入下一幕并回满生命
-          g.player.hp = g.player.maxHp;
+          // 首领战后不再回满，仅按最大生命比例回复
+          var heal = Math.floor(g.player.maxHp * DIFFICULTY.bossHealPct);
+          var before = g.player.hp;
+          g.player.hp = Math.min(g.player.maxHp, g.player.hp + heal);
+          g.logMsg('击败首领：回复了 ' + (g.player.hp - before) + ' 点生命');
           g.enterAct(g.act + 1);
         }
       } else {
@@ -777,13 +801,18 @@
     }
 
     /* ---------------- 休息点 ---------------- */
-    g.restHeal = function () {
+    // 单一计算源：UI 的「休息 · 回复 N 点生命」与实际结算共用
+    g.restHealAmount = function () {
       var bonus = 0;
       g.player.relics.forEach(function (id) {
         var r = RELICS[id];
         if (r && r.restBonus) bonus += r.restBonus;
       });
-      var amount = Math.floor(g.player.maxHp * 0.3 * (1 + bonus));
+      return Math.floor(g.player.maxHp * DIFFICULTY.restHealPct * (1 + bonus));
+    };
+
+    g.restHeal = function () {
+      var amount = g.restHealAmount();
       var before = g.player.hp;
       g.player.hp = Math.min(g.player.maxHp, g.player.hp + amount);
       g.logMsg('休息：回复了 ' + (g.player.hp - before) + ' 点生命');
@@ -928,9 +957,115 @@
     return g;
   }
 
+  /* ---------------- 存档（localStorage） ---------------- */
+  var SAVE_KEY = 'ashen-spire-save-v1';
+  var SAVE_FIELDS = ['seed', 'act', 'player', 'combat', 'map', 'currentRow',
+    'currentNodeId', 'visited', 'screen', 'overlay', 'pending', 'relicView',
+    'log', 'victory', 'floorLabel'];
+
+  function cardToPlain(card) {
+    return { __c: true, id: card.id, u: card.upgraded, uid: card.uid,
+      db: card.dmgBonus, bb: card.blkBonus, cd: card.costDelta, sp: card.spent };
+  }
+  function plainToCard(p) {
+    var c = new Card(p.id, p.u);
+    c.uid = p.uid;
+    c.dmgBonus = p.db || 0;
+    c.blkBonus = p.bb || 0;
+    c.costDelta = p.cd || 0;
+    c.spent = p.sp || 0;
+    return c;
+  }
+
+  function ser(v) {
+    if (v === null || typeof v !== 'object') return v;
+    if (v instanceof Card) return cardToPlain(v);
+    if (Array.isArray(v)) return v.map(ser);
+    // 敌人：剥离 def（按 id 重新链接），其余字段原样序列化
+    if (v.def && typeof v.uid === 'string' && v.status && v.hp !== undefined && v.maxHp !== undefined && v.art) {
+      return { __e: true, id: v.id, uid: v.uid, name: v.name, art: v.art,
+        hp: v.hp, maxHp: v.maxHp, block: v.block || 0, status: ser(v.status),
+        alive: v.alive !== false, turn: v.turn || 0, history: ser(v.history || []),
+        intent: ser(v.intent) };
+    }
+    var out = {};
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+      if (typeof v[k] === 'function') continue;
+      out[k] = ser(v[k]);
+    }
+    return out;
+  }
+
+  function deser(v) {
+    if (v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map(deser);
+    if (v.__c) return plainToCard(v);
+    if (v.__e) {
+      var e = { id: v.id, uid: v.uid, name: v.name, art: v.art,
+        hp: v.hp, maxHp: v.maxHp, block: v.block || 0, status: deser(v.status) || {},
+        alive: v.alive !== false, turn: v.turn || 0, history: deser(v.history) || [],
+        intent: deser(v.intent) || null };
+      e.def = ENEMIES[e.id];
+      return e;
+    }
+    var out = {};
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+      out[k] = deser(v[k]);
+    }
+    return out;
+  }
+
+  function maxUid(g) {
+    var m = 0;
+    function scan(list) {
+      (list || []).forEach(function (c) { if (c && c.uid && c.uid > m) m = c.uid; });
+    }
+    scan(g.player && g.player.deck);
+    if (g.combat) {
+      scan(g.combat.hand); scan(g.combat.drawPile);
+      scan(g.combat.discardPile); scan(g.combat.exhaustPile);
+    }
+    if (g.pending && g.pending.cards) scan(g.pending.cards);
+    return m;
+  }
+
+  STS.hasSave = function () {
+    try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
+  };
+  STS.saveGame = function (g) {
+    try {
+      var data = {};
+      SAVE_FIELDS.forEach(function (k) { data[k] = ser(g[k]); });
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      return true;
+    } catch (e) { return false; }
+  };
+  STS.clearSave = function () {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  };
+  STS.loadGame = function () {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      var g = createGame(data.seed);
+      SAVE_FIELDS.forEach(function (k) {
+        if (data[k] !== undefined) g[k] = deser(data[k]);
+      });
+      if (g.combat && g.combat.enemies) {
+        g.combat.enemies.forEach(function (e) { if (!e.def) e.def = ENEMIES[e.id]; });
+      }
+      STS.bumpUid(maxUid(g));
+      return g;
+    } catch (e) { return null; }
+  };
+
   STS.createGame = createGame;
   STS.STATUS_META = STATUS_META;
   STS.RELIC_TIERS = RELIC_TIERS;
+  STS.DIFFICULTY = DIFFICULTY;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = STS;
 })(typeof window !== 'undefined' ? window : globalThis);
