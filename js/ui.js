@@ -8,6 +8,9 @@
   var appEl = null;
   var dragState = null;
   var suppressClick = false;
+  var selectedDifficulty = 0;
+  var lastPlayedRect = null;
+  var titleNotice = '';
 
   var STATUS_META = STS.STATUS_META;
   var RELICS = STS.RELICS;
@@ -17,6 +20,10 @@
     game = g;
     appEl.addEventListener('click', onClick);
     appEl.addEventListener('mousedown', onMouseDown);
+    // 浏览器要求用户手势后才能启动音频，首次点击/按键时解锁
+    appEl.addEventListener('mousedown', unlockAudio);
+    appEl.addEventListener('click', unlockAudio);
+    document.addEventListener('keydown', unlockAudio);
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
     document.addEventListener('keydown', onKeyDown);
@@ -26,6 +33,7 @@
   };
 
   UI.setGame = function (g) { game = g; };
+  UI.setNotice = function (msg) { titleNotice = String(msg || ''); };
   UI.selectedIndex = -1;
 
   function esc(s) {
@@ -173,6 +181,16 @@
 
   function renderTitle() {
     var hasSave = STS.hasSave();
+    var unlocked = STS.getUnlockedDifficulty ? STS.getUnlockedDifficulty() : 0;
+    if (selectedDifficulty > unlocked) selectedDifficulty = unlocked;
+    var diffBtns = '';
+    for (var i = 0; i <= 5; i++) {
+      var label = i === 0 ? '普通' : '进阶' + i;
+      var locked = i > unlocked;
+      diffBtns += '<button data-act="pickdiff" data-index="' + i + '"' +
+        (locked ? ' disabled' : '') + ' class="' + (selectedDifficulty === i ? 'primary' : '') + '">' +
+        (locked ? '🔒 ' : '') + label + '</button>';
+    }
     return '<div class="screen center-col">' +
       '<h1 class="logo">深渊尖塔</h1>' +
       '<div class="subtitle">A S H E N &nbsp; S P I R E</div>' +
@@ -180,6 +198,9 @@
       '构筑你的牌组，攀爬三层高塔，在每一场回合制卡牌战斗中做出抉择。<br>' +
       '每一次倒下都是新的开始。' +
       '</div>' +
+      '<div class="muted" style="margin-top:14px">选择难度 · 通关当前难度解锁下一档</div>' +
+      '<div class="row" style="margin-top:8px;justify-content:center;flex-wrap:wrap">' + diffBtns + '</div>' +
+      (titleNotice ? '<div class="muted" style="color:#c0392b;margin-top:10px">' + esc(titleNotice) + '</div>' : '') +
       (hasSave ? '<button class="primary" data-act="continue" style="margin-top:18px">继续游戏</button>' : '') +
       '<div class="row" style="margin-top:22px">' +
       '<input class="seed-input" id="seed-input" placeholder="输入种子（可留空）" />' +
@@ -217,8 +238,12 @@
       '<div class="stat"><span class="icon">🪙</span><b>' + p.gold + '</b></div>' +
       '<div class="relic-strip">' + relics + '</div>' +
       '<div class="spacer"></div>' +
-      '<div class="stat"><span class="tag">第 ' + game.act + ' 幕 · ' + actName + rowInfo + '</span></div>' +
+      '<div class="stat"><span class="tag">第 ' + game.act + ' 幕 · ' + actName + rowInfo +
+        ' · ' + (game.difficulty ? '进阶' + game.difficulty : '普通') + '</span></div>' +
       '<button data-act="viewdeck">牌组 ' + p.deck.length + '</button>' +
+      '<button data-act="audio" title="音效开关">' + (STS.Audio && !STS.Audio.enabled() ? '🔇' : '🔊') + '</button>' +
+      '<button data-act="settings" title="保存或放弃本局"' +
+        (game.overlay || game.pending || game.relicView ? ' disabled' : '') + '>⚙ 设置</button>' +
       '</div>';
   }
 
@@ -427,6 +452,18 @@
         (o.opened ? '<div class="divider"></div><button class="gold" data-act="closetreasure">继续</button>' : '') +
         '</div></div>';
     }
+    if (o.type === 'settings') {
+      return '<div class="overlay"><div class="panel modal">' +
+        '<h2 class="title">⚙ 设置</h2>' +
+        '<div class="muted">当前：第 ' + game.act + ' 幕 · ' + esc(game.floorLabel) + '</div>' +
+        (o.error ? '<div class="muted" style="color:#c0392b">' + esc(o.error) + '</div>' : '') +
+        '<div class="divider"></div>' +
+        '<button class="primary" data-act="saveexit">保存并返回主页面</button>' +
+        '<button class="gold" data-act="abandon">放弃本局（清除存档）</button>' +
+        '<div class="divider"></div>' +
+        '<button data-act="closesettings">返回游戏</button>' +
+        '</div></div>';
+    }
     if (o.type === 'shop') return renderShop(o);
     if (o.type === 'event') return renderEvent(o);
     return '';
@@ -616,8 +653,17 @@
     return anchorCache[id] || null;
   }
 
+  function unlockAudio() {
+    if (STS.Audio && STS.Audio.unlock) STS.Audio.unlock();
+  }
+
+  function sfx(kind, side) {
+    if (STS.Audio && STS.Audio.play) STS.Audio.play(kind, side);
+  }
+
   // 弹道：从攻击方模型中心飞向被攻击方模型中心
   function playCast(f) {
+    sfx('attack', (f.source || 'player') === 'player');
     var a = anchorPos(f.source || 'player');
     var b = anchorPos(f.target);
     if (!a || !b) return;
@@ -651,6 +697,7 @@
 
   // 命中反馈：飘字 + 冲击环 + 受击闪红 + 抖动（+ 玩家受击时的屏幕红晕）
   function playImpact(f) {
+    if (f.kind === 'damage') sfx('hurt', f.target === 'player');
     var el = document.getElementById(f.target);
     var anchor = el ? fxAnchor(el, f.target) : null;
     var c = anchor && anchor.getBoundingClientRect ? centerOf(anchor) : anchorPos(f.target);
@@ -706,29 +753,127 @@
         setTimeout(function () { playDeath(f); }, 340);
         return;
       }
+      if (f.kind === 'draw') { playDraw(f); return; }
+      if (f.kind === 'exhaust') { playExhaust(f); return; }
       // 命中特效略延迟，与弹道到达时间对齐
       setTimeout(function () { playImpact(f); }, f.kind === 'damage' || f.kind === 'block' ? 150 : 0);
     });
   }
 
-  // 出牌时卡牌飞向目标的残影（targetPos 为预先算好的目标中心坐标）
-  function flyCard(fromRect, targetPos) {
-    if (!fromRect) return;
-    var ghost = document.createElement('div');
-    ghost.className = 'card-fly';
-    ghost.style.left = (fromRect.left + fromRect.width / 2) + 'px';
-    ghost.style.top = (fromRect.top + fromRect.height / 2) + 'px';
-    document.body.appendChild(ghost);
-    var tx = 0, ty = -90;
-    if (targetPos) {
-      tx = targetPos.x - (fromRect.left + fromRect.width / 2);
-      ty = targetPos.y - (fromRect.top + fromRect.height / 2);
+  // 牌堆位置：真实 DOM 优先，Node 测试环境回退到视口角落
+  function pileCenter(sel, side) {
+    var el = document.querySelector(sel);
+    if (el && el.getBoundingClientRect) return centerOf(el);
+    var w = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+    var h = (typeof window !== 'undefined' && window.innerHeight) || 800;
+    return { x: side === 'left' ? 60 : w - 60, y: h - 40 };
+  }
+
+  // 抽牌：从抽牌堆逐个飞向手牌，由虚到实、由小到大
+  function playDraw(f) {
+    var cardEl = document.querySelector('.hand .card[data-index="' + f.index + '"]');
+    if (!cardEl || !cardEl.cloneNode) return;
+    var from = pileCenter('.pile-info.left', 'left');
+    var to = centerOf(cardEl);
+    var delay = (f.order || 0) * 90;
+    if (cardEl.style) cardEl.style.opacity = '0';
+    var ghost = cardEl.cloneNode(true);
+    if (ghost.removeAttribute) {
+      ghost.removeAttribute('id');
+      ghost.removeAttribute('data-act');
+      ghost.removeAttribute('data-index');
     }
+    ghost.className = 'card draw-ghost';
+    ghost.style.position = 'fixed';
+    ghost.style.left = from.x + 'px';
+    ghost.style.top = from.y + 'px';
+    ghost.style.margin = '-97px 0 0 -69px';
+    ghost.style.transform = 'scale(.3)';
+    ghost.style.opacity = '0';
+    ghost.style.transitionDelay = delay + 'ms';
+    document.body.appendChild(ghost);
     raf(function () {
-      ghost.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(.45) rotate(8deg)';
-      ghost.style.opacity = '0';
+      ghost.style.transform = 'translate(' + (to.x - from.x) + 'px,' + (to.y - from.y) + 'px) scale(1)';
+      ghost.style.opacity = '1';
     });
-    setTimeout(function () { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); }, 340);
+    setTimeout(function () {
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      if (cardEl.style) cardEl.style.opacity = '';
+    }, delay + 460);
+  }
+
+  function burnEmbers() {
+    var out = '';
+    for (var i = 0; i < 9; i++) {
+      var ang = (Math.PI * 2 * i) / 9 + Math.random() * 0.4;
+      var dist = 38 + Math.random() * 54;
+      out += '<i class="burn-ember" style="--dx:' + Math.round(Math.cos(ang) * dist) +
+        'px;--dy:' + Math.round(Math.sin(ang) * dist - 28) + 'px;--d:' +
+        Math.round(Math.random() * 160) + 'ms"></i>';
+    }
+    return out;
+  }
+
+  // 消耗牌：在打出位置燃烧、卷曲并散成火星
+  function playExhaust(f) {
+    var r = lastPlayedRect;
+    var at = r
+      ? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      : pileCenter('.pile-info.right', 'right');
+    var el = document.createElement('div');
+    el.className = 'card-burn';
+    el.style.left = at.x + 'px';
+    el.style.top = at.y + 'px';
+    el.innerHTML = '<div class="burn-card">' + (f.art || '🃏') + '</div>' + burnEmbers();
+    document.body.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
+  }
+
+  // 出牌残影：克隆真实卡牌，从打出位置飞回右下角弃牌堆
+  function flyCardToDiscard(cardEl, fromRect) {
+    if (!fromRect) return;
+    var to = pileCenter('.pile-info.right', 'right');
+    var x = fromRect.left + fromRect.width / 2;
+    var y = fromRect.top + fromRect.height / 2;
+    var ghost = cardEl && cardEl.cloneNode ? cardEl.cloneNode(true) : document.createElement('div');
+    if (ghost.removeAttribute) {
+      ghost.removeAttribute('id');
+      ghost.removeAttribute('data-act');
+      ghost.removeAttribute('data-index');
+    }
+    ghost.className = 'card discard-card';
+    ghost.style.position = 'fixed';
+    ghost.style.left = x + 'px';
+    ghost.style.top = y + 'px';
+    ghost.style.margin = '-97px 0 0 -69px';
+    ghost.style.transform = '';
+    ghost.style.opacity = '';
+    var dx = to.x - x;
+    var dy = to.y - y;
+    document.body.appendChild(ghost);
+    // 用 Web Animations 直接传坐标，避免 CSS 变量在关键帧里解析失败导致卡牌停在原地
+    if (ghost.animate) {
+      ghost.animate([
+        { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+        { transform: 'translate(' + (dx * .85) + 'px,' + (dy * .85) + 'px) scale(.5)', opacity: 1, offset: .8 },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.25) rotate(8deg)', opacity: 0 }
+      ], { duration: 700, easing: 'cubic-bezier(.35,.05,.7,.5)', fill: 'forwards' });
+    } else {
+      ghost.style.transition = 'transform .54s ease-in, opacity .54s ease-in';
+      raf(function () {
+        ghost.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(.2)';
+        ghost.style.opacity = '0';
+      });
+    }
+    setTimeout(function () { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); }, 720);
+    setTimeout(function () {
+      var pile = document.querySelector('.pile-info.right');
+      if (!pile || !pile.classList) return;
+      pile.classList.remove('pile-pulse');
+      void pile.offsetWidth;
+      pile.classList.add('pile-pulse');
+      setTimeout(function () { pile.classList.remove('pile-pulse'); }, 480);
+    }, 600);
   }
 
   /* ---------------- 交互 ---------------- */
@@ -750,17 +895,25 @@
 
   function dispatch(act, idx, el) {
     switch (act) {
+      case 'pickdiff': {
+        var n = parseInt(idx, 10) || 0;
+        if (n <= (STS.getUnlockedDifficulty ? STS.getUnlockedDifficulty() : 0)) {
+          selectedDifficulty = n;
+          rerender();
+        }
+        break;
+      }
       case 'start': {
         var input = document.getElementById('seed-input');
         var seed = (input && input.value.trim()) || String(Date.now());
-        STS.startRun(seed);
+        STS.startRun(seed, selectedDifficulty);
         break;
       }
       case 'continue':
         STS.continueRun();
         break;
       case 'restart':
-        STS.startRun(String(Date.now()));
+        STS.startRun(String(Date.now()), game.difficulty || 0);
         break;
       case 'node':
         if (game.enterNode(el.getAttribute('data-id'))) { UI.selectedIndex = -1; rerender(); }
@@ -774,6 +927,36 @@
         }
         break;
       }
+      case 'audio':
+        if (STS.Audio && STS.Audio.toggle) STS.Audio.toggle();
+        rerender();
+        break;
+      case 'settings':
+        if (!game.overlay && !game.pending && !game.relicView) {
+          game.overlay = { type: 'settings' };
+          rerender();
+        }
+        break;
+      case 'closesettings':
+        if (game.overlay && game.overlay.type === 'settings') {
+          game.overlay = null;
+          rerender();
+        }
+        break;
+      case 'saveexit': {
+        game.overlay = null;
+        if (!STS.saveGame(game)) {
+          game.overlay = { type: 'settings', error: '保存失败，请检查浏览器存储权限' };
+          rerender();
+          break;
+        }
+        game.screen = 'title';
+        rerender();
+        break;
+      }
+      case 'abandon':
+        STS.abandonRun();
+        break;
       case 'endturn':
         if (game.combat && !game.combat.over) {
           UI.selectedIndex = -1;
@@ -872,19 +1055,14 @@
       return;
     }
     UI.selectedIndex = -1;
-    // 记录出牌前的位置（用于飞卡残影）
+    // 记录出牌前的位置：消耗牌在此处烧毁，其余牌回弃牌堆
     var cardEl = document.querySelector('.card[data-index="' + handIndex + '"]');
     var fromRect = cardEl ? cardEl.getBoundingClientRect() : null;
-    var targetPos = null;
-    if (card.target() === 'enemy') {
-      var alive = game.combat.enemies.filter(function (e) { return e.alive; });
-      var tIdx = Math.min(targetIndex || 0, alive.length - 1);
-      // 先算坐标：致命一击后重绘会让该敌人 DOM 消失，持有元素引用会飞向 (0,0)
-      if (alive[tIdx]) targetPos = anchorPos(alive[tIdx].uid);
-    }
+    lastPlayedRect = fromRect;
+    var exhausts = card.def.exhaust && !(card.upgraded && card.def.upExhaust === false);
     if (game.playCard(handIndex, targetIndex || 0)) {
       rerender();
-      flyCard(fromRect, targetPos);
+      if (!exhausts) flyCardToDiscard(cardEl, fromRect);
     }
   }
 
@@ -1025,6 +1203,10 @@
     if (!game || game.screen === 'title') return;
     if (ev.key === 'Escape') {
       if (game.pending) { game.closePending(); rerender(); }
+      else if (game.overlay && game.overlay.type === 'settings') {
+        game.overlay = null;
+        rerender();
+      }
       return;
     }
     if (game.screen === 'combat' && game.combat && !game.combat.over && game.combat.phase === 'player') {

@@ -1,0 +1,11 @@
+#!/bin/sh
+# 提交前钩子：运行质量门禁，非 0 即拒绝提交
+echo "[pre-commit] 运行质量门禁..."
+node scripts/gate.js
+status=$?
+if [ $status -ne 0 ]; then
+  echo "[pre-commit] 门禁未通过，已拒绝提交（退出码 $status）"
+  exit $status
+fi
+echo "[pre-commit] 门禁通过，允许提交"
+exit 0

@@ -8,6 +8,15 @@ ashen-spire/
 node_modules/
 *.log
 test/out.txt
+test/tool_calls.jsonl
+
+# 演示截图与临时演示页（非游戏源码）
+discard-demo.png
+tools/demo-*.html
+tools/test-*.html
+
+# 打包交付产物（期末单独提交，不入库）
+*.zip
 
 # 系统文件
 .DS_Store

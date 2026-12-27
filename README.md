@@ -4,20 +4,23 @@
 
 ## 运行方式
 
-- 方式一：直接双击 `index.html`（推荐，Chrome / Edge / Firefox 均可）
-- 方式一：用默认浏览器直接打开（无需服务器）：
+零依赖：游戏本体无需安装任何依赖；方式二需要 Node.js（≥12，实测 v22），方式一只需浏览器（Chrome / Edge / Firefox 桌面版，无版本要求）。换机时把项目拷到任意目录，将下面命令中的路径替换为你实际放的目录即可，无需固定盘符。
+
+- 方式一：直接双击 `index.html`（推荐）；也可用默认浏览器打开：
 
 ```powershell
-cd c:\Users\浔\CodeBuddy\20261008201053
-ii index.html            # Invoke-Item 的简写，等价于双击
+cd 你的项目目录
+ii index.html            # Invoke-Item 的简写，等价于双击；非 PowerShell 用文件管理器双击
 ```
 
-- 方式二：启动内置静态服务器后访问 `http://localhost:8080`：
+- 方式二：启动内置静态服务器后访问 `http://localhost:8080`（指定端口如 `node serve.js 3000` 时访问 `http://localhost:3000`）：
 
 ```powershell
-cd c:\Users\浔\CodeBuddy\20261008201053
-node serve.js            # 可指定端口：node serve.js 3000
+cd 你的项目目录
+node serve.js
 ```
+
+停止服务器：在运行 `node serve.js` 的终端按 `Ctrl + C`；方式一直接关闭浏览器标签页即可。
 
 - 方式三：使用任意其他静态服务器，例如 `python -m http.server 8080`、`npx serve`
 
@@ -65,12 +68,26 @@ js/main.js          启动引导
 test/smoke.js       无头冒烟测试
 ```
 
-## 测试
+## 测试与质量门禁
 
-`test` 目录包含一套不需要浏览器的冒烟测试，覆盖卡牌结算、敌人 AI、状态修正、地图连通性、商店事件流程，以及 8 局随机 AI 全流程自动模拟：
+`test` 目录包含不需要浏览器的测试：冒烟、渲染、契约测试：
 
 ```powershell
+node test/render.js
 node test/smoke.js
+node test/contract.js
 ```
 
-当前结果：**10 项全部通过**（随机 AI 通常能推进到第 2~3 幕）。
+一条命令运行全部检查（边界检查＋三套测试）：
+
+```powershell
+node scripts/gate.js
+```
+
+提交前钩子安装（把仓库内脚本复制到 Git 钩子目录，违反规则时拒绝提交）：
+
+```powershell
+cp scripts/pre-commit .git/hooks/pre-commit
+```
+
+规则见 `AGENTS.md`，工具边界见 `docs/tools.md`。当前结果：**门禁全部通过**（冒烟 11 项、契约 10 项）。

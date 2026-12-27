@@ -16,16 +16,25 @@
   var BASE_ENERGY = 3;
   var HAND_LIMIT = 10;
 
-  /* ---------- 难度参数（集中配置，便于调整） ----------
-     第一幕保持基准值，不改动新手期与既有数值测试；
-     难度主要体现在：资源收紧、休息/Boss 回血减少、第 2/3 幕敌人逐幕增强。 */
-  var DIFFICULTY = {
-    startGold: 60,          // 原 99：开局购买力降低
-    restHealPct: 0.25,      // 原 0.30：休息回复比例
-    bossHealPct: 0.55,      // 原 1.00（回满）：击败首领后按最大生命比例回复
-    actHp: { 1: 1, 2: 1.12, 3: 1.25 },  // 敌人生命逐幕放大
-    actDmg: { 1: 0, 2: 1, 3: 2 }        // 敌人每次攻击伤害逐幕加成
-  };
+  /* ---------- 难度：普通(0) + 进阶1–5，逐级递增 ----------
+     普通难度保持基准，既有数值测试不受影响；
+     从第一幕起，进阶档的敌人生命与伤害就逐档明显增强，
+     资源收紧、休息/首领回血减少则贯穿全流程。 */
+  var DIFFICULTIES = [
+    { name: '普通', startGold: 60, restHealPct: 0.25, bossHealPct: 0.55,
+      actHp: { 1: 1,    2: 1.12, 3: 1.25 }, actDmg: { 1: 0, 2: 1, 3: 2 } },
+    { name: '进阶1', startGold: 52, restHealPct: 0.22, bossHealPct: 0.45,
+      actHp: { 1: 1.10, 2: 1.22, 3: 1.38 }, actDmg: { 1: 1, 2: 2, 3: 4 } },
+    { name: '进阶2', startGold: 44, restHealPct: 0.20, bossHealPct: 0.38,
+      actHp: { 1: 1.20, 2: 1.34, 3: 1.52 }, actDmg: { 1: 2, 2: 3, 3: 6 } },
+    { name: '进阶3', startGold: 36, restHealPct: 0.18, bossHealPct: 0.32,
+      actHp: { 1: 1.28, 2: 1.42, 3: 1.60 }, actDmg: { 1: 2, 2: 4, 3: 7 } },
+    { name: '进阶4', startGold: 28, restHealPct: 0.16, bossHealPct: 0.26,
+      actHp: { 1: 1.38, 2: 1.54, 3: 1.75 }, actDmg: { 1: 3, 2: 5, 3: 8 } },
+    { name: '进阶5', startGold: 22, restHealPct: 0.14, bossHealPct: 0.20,
+      actHp: { 1: 1.50, 2: 1.68, 3: 1.90 }, actDmg: { 1: 4, 2: 7, 3: 10 } }
+  ];
+  function diffOf(g) { return DIFFICULTIES[g.difficulty] || DIFFICULTIES[0]; }
 
   /* ---------- 状态效果元信息（用于 UI 显示） ---------- */
   var STATUS_META = {
@@ -50,7 +59,8 @@
       seed: seedStr,
       rng: rng,
       act: 1,
-      player: { hp: 80, maxHp: 80, gold: DIFFICULTY.startGold, deck: [], relics: [] },
+      difficulty: 0,
+      player: { hp: 80, maxHp: 80, gold: DIFFICULTIES[0].startGold, deck: [], relics: [] },
       combat: null,
       map: null,
       currentRow: -1,
@@ -106,9 +116,10 @@
       return deck;
     };
 
-    g.newRun = function () {
+    g.newRun = function (level) {
+      g.difficulty = Math.max(0, Math.min(DIFFICULTIES.length - 1, parseInt(level, 10) || 0));
       g.act = 1;
-      g.player = { hp: 80, maxHp: 80, gold: DIFFICULTY.startGold, deck: g.startingDeck(), relics: [] };
+      g.player = { hp: 80, maxHp: 80, gold: diffOf(g).startGold, deck: g.startingDeck(), relics: [] };
       g.grantRelic('burningBlood');
       g.log.length = 0;
       g.enterAct(1);
@@ -128,10 +139,10 @@
     };
 
     /* ---------------- 战斗初始化 ---------------- */
-    function makeEnemy(id) {
+    function makeEnemy(id, hpBase) {
       var def = ENEMIES[id];
-      var hp = Math.max(1, Math.round(util.randInt(rng, def.hp[0], def.hp[1]) *
-        (DIFFICULTY.actHp[g.act] || 1)));
+      var base = hpBase == null ? util.randInt(rng, def.hp[0], def.hp[1]) : hpBase;
+      var hp = Math.max(1, Math.round(base * (diffOf(g).actHp[g.act] || 1)));
       var e = {
         uid: 'e' + (++makeEnemy.counter),
         id: id, def: def, name: def.name, art: def.art,
@@ -146,9 +157,16 @@
     makeEnemy.counter = 0;
 
     g.startCombat = function (enemyIds, kind) {
+      var mobKind = kind || 'monster';
+      // 第一幕前 2 个普通战斗：单怪 26，双怪 20/13（总和 33），再按难度倍率缩放
+      var earlyBase = (g.act === 1 && mobKind === 'monster' && enemyIds.length <= 2)
+        ? (enemyIds.length === 1 ? [26] : [20, 13])
+        : null;
       var c = {
-        kind: kind || 'monster',
-        enemies: enemyIds.map(makeEnemy),
+        kind: mobKind,
+        enemies: enemyIds.map(function (id, i) {
+          return makeEnemy(id, earlyBase ? earlyBase[i] : null);
+        }),
         player: { block: 0, status: {}, flags: {} },
         energy: 0, maxEnergy: BASE_ENERGY,
         drawPile: util.shuffle(rng, g.player.deck.map(function (c2) { return c2.copy(); })),
@@ -169,6 +187,7 @@
       });
 
       c.enemies.forEach(function (e) { chooseIntent(e); });
+      ensureEarlyGroupIntents();
 
       // 遗物：战斗开始
       g.player.relics.forEach(function (id) {
@@ -191,7 +210,7 @@
       var mult = opts.strMult || 1;
       var amount = base + (statusOf(attackerRef).strength || 0) * mult;
       // 第 2/3 幕敌人每次攻击额外增伤（与意图显示的加成顺序保持一致）
-      if (attackerRef !== 'player') amount += (DIFFICULTY.actDmg[g.act] || 0);
+      if (attackerRef !== 'player') amount += (diffOf(g).actDmg[g.act] || 0);
       if (statusOf(attackerRef).weak > 0) amount = Math.floor(amount * 0.75);
       if (statusOf(targetRef).vulnerable > 0) amount = Math.floor(amount * 1.5);
       if (attackerRef === 'player' && g.combat.doubleNextDamage) {
@@ -258,8 +277,9 @@
     function pushFx(kind, targetId, amount, source, extra) {
       var fx = { kind: kind, target: targetId, amount: amount, source: source };
       if (extra) {
-        fx.art = extra.art;
-        fx.name = extra.name;
+        for (var k in extra) {
+          if (Object.prototype.hasOwnProperty.call(extra, k)) fx[k] = extra[k];
+        }
       }
       g.fx.push(fx);
     }
@@ -340,6 +360,10 @@
         var card = c.drawPile.pop();
         c.hand.push(card);
         drawn++;
+        pushFx('draw', 'hand', 0, null, {
+          art: card.def.art, name: card.name(), type: card.type(),
+          index: c.hand.length - 1, order: drawn - 1
+        });
       }
       return drawn;
     }
@@ -435,6 +459,9 @@
       c.hand.splice(idx, 1);
       if (dest === 'exhaust') {
         c.exhaustPile.push(card);
+        pushFx('exhaust', 'exhaust', 0, null, {
+          art: card.def.art, name: card.name(), type: card.type()
+        });
         onExhaust();
       } else if (dest === 'discard') {
         c.discardPile.push(card);
@@ -506,6 +533,9 @@
       if (!c.over) {
         if (card.def.exhaust && !(card.upgraded && card.def.upExhaust === false)) {
           c.exhaustPile.push(card);
+          pushFx('exhaust', 'exhaust', 0, null, {
+            art: card.def.art, name: card.name(), type: card.type()
+          });
           onExhaust();
         } else {
           c.discardPile.push(card);
@@ -556,6 +586,7 @@
         if (c.over) return;
         if (i >= list.length) {
           aliveEnemies().forEach(function (e) { chooseIntent(e); });
+          ensureEarlyGroupIntents();
           checkCombatEnd();
           if (!c.over && done) done();
           return;
@@ -591,9 +622,9 @@
       tickEndOfTurn(e, next);
     }
 
-    function chooseIntent(e) {
-      var moveId = e.def.ai(e, g, rng);
+    function setIntent(e, moveId) {
       var move = e.def.moves[moveId];
+      if (!move) return e.intent;
       e.intentId = moveId;
       e.intentMove = move;
       e.intent = {
@@ -607,10 +638,61 @@
       return e.intent;
     }
 
+    function chooseIntent(e) {
+      return setIntent(e, e.def.ai(e, g, rng));
+    }
+
+    // 第一幕普通群怪：一个敌人只上诅咒(纯 debuff)，另一个只攻击(纯 attack)，两者不兼任
+    function ensureEarlyGroupIntents() {
+      var c = g.combat;
+      if (!c || c.over || g.act !== 1 || c.kind !== 'monster') return;
+      var alive = c.enemies.filter(function (e) { return e.alive; });
+      if (alive.length < 2) return;
+
+      function moveIds(e, type) {
+        return Object.keys(e.def.moves).filter(function (id) {
+          var m = e.def.moves[id];
+          if (m.intent !== type) return false;
+          if (type === 'debuff' && m.damage) return false;
+          if (type === 'attack' && (m.statuses || m.statusSelf)) return false;
+          return true;
+        });
+      }
+      function isPure(e, type) {
+        var m = e.intentMove;
+        if (!m || m.intent !== type) return false;
+        if (type === 'debuff' && m.damage) return false;
+        if (type === 'attack' && (m.statuses || m.statusSelf)) return false;
+        return true;
+      }
+
+      // 先固定一个敌人只上诅咒
+      var curser = null, curses = [];
+      for (var i = 0; i < alive.length; i++) {
+        var cs = moveIds(alive[i], 'debuff');
+        if (cs.length) { curser = alive[i]; curses = cs; break; }
+      }
+      if (curser && !isPure(curser, 'debuff')) {
+        setIntent(curser, curses[curser.turn % curses.length]);
+      }
+
+      // 其余敌人中固定一个只攻击；上诅咒者绝不参与攻击
+      if (curser) {
+        for (var j = 0; j < alive.length; j++) {
+          if (alive[j] === curser) continue;
+          var as = moveIds(alive[j], 'attack');
+          if (as.length) {
+            if (!isPure(alive[j], 'attack')) setIntent(alive[j], as[alive[j].turn % as.length]);
+            break;
+          }
+        }
+      }
+    }
+
     // 敌人意图显示的实际伤害（含力量/虚弱/玩家易伤）
     g.intentDamage = function (e) {
       if (!e.intent || !e.intent.damage) return 0;
-      var amount = e.intent.damage + (e.status.strength || 0) + (DIFFICULTY.actDmg[g.act] || 0);
+      var amount = e.intent.damage + (e.status.strength || 0) + (diffOf(g).actDmg[g.act] || 0);
       if (e.status.weak > 0) amount = Math.floor(amount * 0.75);
       if (g.combat && g.combat.player.status.vulnerable > 0) amount = Math.floor(amount * 1.5);
       g.player.relics.forEach(function (id) {
@@ -715,9 +797,10 @@
         if (g.act >= 3) {
           g.victory = true;
           g.screen = 'victory';
+          STS.markDifficultyCleared(g.difficulty);
         } else {
           // 首领战后不再回满，仅按最大生命比例回复
-          var heal = Math.floor(g.player.maxHp * DIFFICULTY.bossHealPct);
+          var heal = Math.floor(g.player.maxHp * diffOf(g).bossHealPct);
           var before = g.player.hp;
           g.player.hp = Math.min(g.player.maxHp, g.player.hp + heal);
           g.logMsg('击败首领：回复了 ' + (g.player.hp - before) + ' 点生命');
@@ -808,7 +891,7 @@
         var r = RELICS[id];
         if (r && r.restBonus) bonus += r.restBonus;
       });
-      return Math.floor(g.player.maxHp * DIFFICULTY.restHealPct * (1 + bonus));
+      return Math.floor(g.player.maxHp * diffOf(g).restHealPct * (1 + bonus));
     };
 
     g.restHeal = function () {
@@ -959,7 +1042,7 @@
 
   /* ---------------- 存档（localStorage） ---------------- */
   var SAVE_KEY = 'ashen-spire-save-v1';
-  var SAVE_FIELDS = ['seed', 'act', 'player', 'combat', 'map', 'currentRow',
+  var SAVE_FIELDS = ['seed', 'act', 'difficulty', 'player', 'combat', 'map', 'currentRow',
     'currentNodeId', 'visited', 'screen', 'overlay', 'pending', 'relicView',
     'log', 'victory', 'floorLabel'];
 
@@ -1062,10 +1145,30 @@
     } catch (e) { return null; }
   };
 
+  // 难度解锁独立保存：清档 / 放弃本局不会清掉已解锁的进阶
+  var UNLOCK_KEY = 'ashen-spire-unlocks-v1';
+  STS.getUnlockedDifficulty = function () {
+    try {
+      var v = parseInt(localStorage.getItem(UNLOCK_KEY) || '0', 10);
+      if (isNaN(v) || v < 0) return 0;
+      return Math.min(DIFFICULTIES.length - 1, v);
+    } catch (e) { return 0; }
+  };
+  STS.setUnlockedDifficulty = function (n) {
+    try {
+      localStorage.setItem(UNLOCK_KEY, String(Math.max(0, Math.min(DIFFICULTIES.length - 1, n))));
+    } catch (e) {}
+  };
+  STS.markDifficultyCleared = function (level) {
+    var cur = STS.getUnlockedDifficulty();
+    if (level + 1 > cur) STS.setUnlockedDifficulty(level + 1);
+  };
+
   STS.createGame = createGame;
   STS.STATUS_META = STATUS_META;
   STS.RELIC_TIERS = RELIC_TIERS;
-  STS.DIFFICULTY = DIFFICULTY;
+  STS.DIFFICULTIES = DIFFICULTIES;
+  STS.DIFFICULTY = DIFFICULTIES[0];
 
   if (typeof module !== 'undefined' && module.exports) module.exports = STS;
 })(typeof window !== 'undefined' ? window : globalThis);

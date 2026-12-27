@@ -501,3 +501,54 @@ h2.title { font-size: 30px; color: var(--gold); margin-bottom: 10px; }
   box-shadow: 0 0 26px rgba(168, 110, 224, .65);
   transition: transform .3s cubic-bezier(.3, .85, .35, 1), opacity .3s;
 }
+/* 出牌：克隆卡牌从中部手牌飞回右下角弃牌堆 */
+.card.discard-card {
+  position: fixed; z-index: 890; pointer-events: none;
+  width: 138px; height: 194px; margin: -97px 0 0 -69px;
+  transform-origin: center center;
+}
+.pile-info.pile-pulse { animation: pilePulse .42s ease-out; }
+@keyframes pilePulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 rgba(217, 180, 92, 0); }
+  40% { transform: scale(1.18); box-shadow: 0 0 26px rgba(217, 180, 92, .9); border-color: var(--gold); }
+  100% { transform: scale(1); box-shadow: 0 0 0 rgba(217, 180, 92, 0); }
+}
+
+/* 抽牌：克隆卡牌从抽牌堆飞入手牌，由虚到实、由小到大 */
+.card.draw-ghost {
+  position: fixed; z-index: 895; pointer-events: none;
+  transition: transform .42s cubic-bezier(.2, .8, .3, 1), opacity .42s ease-out;
+  box-shadow: 0 0 28px rgba(217, 180, 92, .7);
+}
+
+/* 消耗牌：卡牌燃烧卷曲，散成火星 */
+.card-burn {
+  position: fixed; z-index: 896; pointer-events: none;
+  width: 138px; height: 194px; margin: -97px 0 0 -69px;
+  display: flex; align-items: center; justify-content: center;
+  animation: burnCard .9s ease-in forwards;
+}
+.card-burn .burn-card {
+  width: 100%; height: 100%; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 46px;
+  background: radial-gradient(circle at 50% 62%, #ffd27a, #e04a1e 42%, #3a0f06 92%);
+  border: 2px solid #ffcf7a;
+  box-shadow: 0 0 34px rgba(255, 126, 32, .85);
+}
+.burn-ember {
+  position: absolute; left: 50%; top: 50%;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #ffd37a; box-shadow: 0 0 10px #ff7a2a;
+  animation: burnEmber .8s ease-out forwards;
+  animation-delay: var(--d);
+}
+@keyframes burnCard {
+  0% { transform: scale(1); opacity: 1; filter: brightness(1); }
+  28% { transform: scale(1.08); opacity: 1; filter: brightness(1.8) saturate(1.6); }
+  100% { transform: scale(.18); opacity: 0; filter: brightness(.4) blur(5px); }
+}
+@keyframes burnEmber {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; }
+}
